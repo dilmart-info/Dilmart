@@ -29,6 +29,10 @@ export function reduce(state, action) {
       const saved = action.state;
       if (!saved || saved.storeVersion !== 1 || !SCENARIOS[saved.scenario]) return state;
       const next = { ...createState(saved.scenario), ...saved, dialog: null, error: "" };
+      // A coordinate from a previous run is not a current device reading, and the
+      // permission may have been revoked meanwhile. Require a fresh one-shot fix.
+      next.position = null;
+      if (next.location === "allowed") next.location = "unknown";
       if (next.mode === "pickup") {
         next.customer = null;
         next.codExpected = null;

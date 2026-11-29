@@ -59,6 +59,20 @@ test("unknown money and distances stay unlabeled as measurements", () => {
   assert.match(render({ ...createState("pickup"), screen: "UI-13", location: "allowed", position: { lat: 33.3, lng: 44.4 }, device: "approved" }), /قراءة جهاز/);
 });
 
+test("a restored session never presents an old coordinate as a device reading", () => {
+  const live = reduce({ ...createState("pickup"), screen: "UI-51" }, { type: "position", position: { lat: 33.3, lng: 44.4, accuracy: 20 } });
+  assert.match(render(live), /قراءة جهاز/);
+  const saved = { ...live, storeVersion: 1, scenario: "pickup" };
+  const restored = reduce(createState("pickup"), { type: "restore", state: saved });
+  assert.equal(restored.position, null);
+  assert.notEqual(restored.location, "allowed");
+  const html = render({ ...restored, screen: "UI-51" });
+  assert.equal(html.includes("33.30000"), false);
+  assert.doesNotMatch(html, /قراءة جهاز:/);
+  assert.equal(html.includes('data-action="gps-stale"'), false, "failure simulation stays in development tools");
+  assert.equal(reduce(createState("pickup"), { type: "restore", state: { ...saved, location: "override" } }).location, "override");
+});
+
 test("barcode fixture sheet draws complete, decodable Code 128 symbols", () => {
   const sheet = readFileSync(new URL("../dev-server/fixtures/synthetic-barcodes.html", import.meta.url), "utf8");
   const symbols = [...sheet.matchAll(/<svg[^>]*viewBox="0 0 (\d+) \d+"[^>]*>(.*?)<\/svg>/g)];

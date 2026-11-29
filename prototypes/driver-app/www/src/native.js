@@ -55,7 +55,7 @@ export function snapshot(state) {
     history: state.history,
     draftPhone: state.draftPhone,
     nav: state.nav,
-    position: state.position || null,
+    position: null,
     scanNote: state.scanNote || "",
     offerId: state.offerId || "",
     offerVersion: state.offerVersion || 1,

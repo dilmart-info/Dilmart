@@ -370,7 +370,7 @@ const views = {
       ? `<p>قراءة جهاز: <bdi>${Number(state.position.lat).toFixed(5)}, ${Number(state.position.lng).toFixed(5)}</bdi></p>`
       : `<p class="muted">${state.location === "override" ? "تجاوز تطوير، وليست قراءة جهاز." : "لا قراءة جهاز."}</p>`;
     return page(state, "الملاحة إلى المحطة", "عرض داخلي بلا خدمة خرائط", `
-      <section class="card"><p>الوجهة التجريبية: ${esc(place)}</p>${fix}<p class="muted">الوقت المتوقع غير محسوم ولا تُرسل الإحداثيات.</p>${button("تحديث موقع الجهاز", "read-fix", "secondary")}${button("تعذر تحديث الموقع", "gps-stale", "secondary")}</section>`);
+      <section class="card"><p>الوجهة التجريبية: ${esc(place)}</p>${fix}<p class="muted">الوقت المتوقع غير محسوم ولا تُرسل الإحداثيات.</p>${button("تحديث موقع الجهاز", "read-fix", "secondary")}</section>`);
   },
   gps() {
     return page(arguments[0], "تعذر تحديث الموقع", "الموقع قديم أو غير معروف", `
@@ -397,6 +397,7 @@ function devScreen(state) {
     ${button("اعتماد الجهاز", "device-approve", "secondary")}
     ${button("رفض الجهاز", "device-deny", "secondary")}
     ${button("تجاوز الموقع للتطوير", "location-allow", "secondary")}
+    ${button("محاكاة تعذر تحديث الموقع", "gps-stale", "secondary")}
     ${button("تبديل مؤشر الاتصال", "offline-toggle", "secondary")}
     ${button("تعيين العرض", "dispatch-assign", "secondary")}
     ${button("رفض التعيين", "dispatch-reject", "secondary")}
