@@ -169,6 +169,7 @@ test("development source does not call production systems", () => {
     assert.equal(serverSource.toLowerCase().includes(token.toLowerCase()), false, token);
   }
   assert.equal(source.split("fetch(").length - 1, 1);
+  assert.equal(source.includes('|| "DM-TASK-2048"'), false);
   assert.match(source, /const ORIGIN = "http:\/\/127\.0\.0\.1:8787"/);
   assert.equal(serverSource.includes("8787"), true);
   assert.equal(serverSource.includes("/driver/v2"), false);
@@ -215,4 +216,13 @@ test("pickup task loading discards customer and cash fields", () => {
   assert.equal(blocked.held, 1000);
   assert.equal(blocked.pendingRemit, 1000);
   assert.equal(blocked.dialog.title, "لا تُحسم العهدة محلياً");
+  const empty = reduce(createState("pickup"), { type: "tasks-loaded", task: null, empty: true });
+  assert.equal(empty.taskId, "");
+  assert.equal(empty.syncHeadline, "لا مهمة معينة من خادم التطوير");
+  const unassigned = reduce({ ...createState("pickup"), taskId: "" }, { type: "scan-code", code: "DM-P-2048", hold: true });
+  assert.equal(unassigned.sync.some((item) => item.taskId === "DM-TASK-2048"), false);
+  assert.equal(unassigned.dialog.title, "لا مهمة معينة");
+  const delivery = reduce(createState("pickup"), { type: "sign-in", phone: "07801234567", code: "482196", device: true });
+  assert.equal(delivery.mode, "delivery");
+  assert.equal(delivery.offerId, "DM-OFFER-3101");
 });

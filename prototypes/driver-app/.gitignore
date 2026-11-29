@@ -5,3 +5,4 @@ android/.gradle/
 android/captures/
 *.apk
 .DS_Store
+dev-server/data/

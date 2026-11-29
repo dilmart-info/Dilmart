@@ -1,6 +1,16 @@
 export const PHONE = "07701234567";
 export const CODE = "482196";
 export const ACTOR = "DM-DRV-021";
+export const ACCOUNTS = {
+  "07701234567": "pickup",
+  "07801234567": "delivery",
+  "07901234567": "hybrid",
+};
+const OFFER_IDS = {
+  pickup: ["DM-OFFER-2048", "DM-TASK-2048"],
+  delivery: ["DM-OFFER-3101", "DM-TASK-3101"],
+  hybrid: ["DM-OFFER-4101", "DM-TASK-4101"],
+};
 
 const parcel = (id, label) => ({ id, label, status: "expected" });
 
@@ -166,7 +176,9 @@ export function createState(scenarioId = "pickup") {
     clock: "09:41",
     position: null,
     scanNote: "",
-    taskId: "DM-TASK-2048",
+    offerId: (OFFER_IDS[source.mode] || OFFER_IDS.pickup)[0],
+    offerVersion: 1,
+    taskId: (OFFER_IDS[source.mode] || OFFER_IDS.pickup)[1],
     taskVersion: 1,
     shiftVersion: 0,
     syncHeadline: "",

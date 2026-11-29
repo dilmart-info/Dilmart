@@ -1,4 +1,4 @@
-import { CODE, PHONE, SCENARIOS, createState } from "./fixtures.js";
+import { ACCOUNTS, CODE, SCENARIOS, createState } from "./fixtures.js";
 
 function go(state, screen, extra = {}) {
   if (screen === state.screen) return { ...state, ...extra, error: "" };
@@ -53,10 +53,12 @@ export function reduce(state, action) {
     }
     case "sign-in": {
       const phone = String(action.phone || "").replace(/\s/g, "");
-      if (phone !== PHONE || action.code !== CODE) {
+      const mode = ACCOUNTS[phone];
+      if (!mode || action.code !== CODE) {
         return { ...state, draftPhone: action.phone || "", error: "الهاتف أو الرمز غير مطابق للبيانات التجريبية." };
       }
-      return go(state, "UI-08", { draftPhone: phone });
+      const base = action.device && mode !== state.mode ? { ...createState(mode), theme: state.theme } : state;
+      return go(base, "UI-08", { draftPhone: phone });
     }
     case "verify":
       if (action.code !== CODE) return { ...state, error: "رمز التحقق غير مطابق." };
@@ -106,7 +108,7 @@ export function reduce(state, action) {
       return go(state, "UI-02");
     case "accept-offer":
       if (state.offline) return state;
-      return go({ ...state, offer: "pending", awaiting: "offer" }, "UI-15");
+      return go({ ...state, offer: "pending", awaiting: "offer", offerVersion: action.version || state.offerVersion }, "UI-15");
     case "decline-offer":
       return go({ ...state, offer: "declined" }, home(state));
     case "expire-offer":
@@ -132,8 +134,9 @@ export function reduce(state, action) {
       const already = state.parcels.some((item) => item.id === code && item.status === "scanned") || action.stored === "duplicate";
       if (already) return go({ ...state, scanNote: "duplicate" }, "UI-21");
       if (action.hold) {
+        if (!state.taskId) return dialog(state, "لا مهمة معينة", "المسح يبقى دون إرسال لأن الخادم لم يعين مهمة.");
         const id = `scan-${code}`;
-        const sync = state.sync.some((item) => item.id === id) ? state.sync : state.sync.concat({ id, label: `مسح ${code}`, status: "pending", kind: "scan", parcelId: code, taskId: state.taskId || "DM-TASK-2048" });
+        const sync = state.sync.some((item) => item.id === id) ? state.sync : state.sync.concat({ id, label: `مسح ${code}`, status: "pending", kind: "scan", parcelId: code, taskId: state.taskId });
         return { ...state, camera: "allowed", scanNote: "pending", error: "", sync };
       }
       return {
@@ -144,9 +147,17 @@ export function reduce(state, action) {
         parcels: state.parcels.map((item) => (item.id === code ? { ...item, status: "scanned" } : item)),
       };
     }
+    case "offers-loaded": {
+      const offer = action.offer;
+      if (!offer) return state;
+      return { ...state, offerId: offer.id, offerVersion: offer.version || state.offerVersion };
+    }
     case "tasks-loaded": {
       const task = action.task;
-      if (!task || !Array.isArray(task.parcels)) return { ...state, syncHeadline: "تعذر تحميل المهام من خادم التطوير" };
+      if (!task || !Array.isArray(task.parcels)) {
+        if (action.empty) return { ...state, taskId: "", syncHeadline: "لا مهمة معينة من خادم التطوير" };
+        return { ...state, syncHeadline: "تعذر تحميل المهام من خادم التطوير" };
+      }
       const pickup = state.mode === "pickup";
       return {
         ...state,
@@ -154,6 +165,7 @@ export function reduce(state, action) {
         taskVersion: task.version || state.taskVersion,
         merchant: task.merchant || state.merchant,
         area: task.area || state.area,
+        stage: task.stage || state.stage,
         parcels: task.parcels.map((item) => ({ ...item })),
         customer: pickup ? null : task.customer || null,
         codExpected: pickup ? null : task.codAmount ?? state.codExpected,
@@ -188,6 +200,7 @@ export function reduce(state, action) {
       }
       return { ...state, sync: state.sync.map((item) => ({ ...item, status: "local-confirmed" })) };
     case "partial": {
+      if (action.server) return go({ ...state, pickup: "partial" }, "UI-22");
       const parcels = state.parcels.map((item) => ({ ...item }));
       const missing = parcels.find((item) => item.status === "expected");
       if (missing) missing.status = "missing";
@@ -269,6 +282,13 @@ export function reduce(state, action) {
     case "end-shift":
       if (state.shift !== "active") return dialog(state, "لا توجد وردية", "ابدأ وردية المعاينة قبل مراجعة الإنهاء.");
       return go(state, "UI-14");
+    case "shift-closed":
+      return go({
+        ...state,
+        shift: "off",
+        shiftVersion: action.shiftVersion || state.shiftVersion,
+        dialog: { title: "أُغلقت الوردية", text: "أكد خادم التطوير إغلاق الوردية التجريبية. لا يوجد إغلاق إنتاجي." },
+      }, "UI-12");
     case "review-open":
       return go(dialog(state, "الوردية ما زالت مفتوحة", "توجد مهام أو عهدة غير محسومة. لم يُغلق الدوام."), home(state));
     case "theme": {

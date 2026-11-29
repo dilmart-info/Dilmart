@@ -79,6 +79,21 @@ Allowed:
 
 This authorization does not close G0, ED-01, D09, or UX-09. It does not authorize production Driver implementation, production authentication, production API integration, hosted database access, remote provisioning, migrations, store publishing, or deployment. H1–H8 and V2-01 remain unauthorized.
 
+## DRIVER-04 synthetic logistics simulation exception — 2026-11-29
+
+The owner authorized one further isolated increment of `com.dilmart.driver.dev` and `dilmart-driver-dev-api/1` on `prototype/driver-ui-01-foundation`: a complete synthetic logistics cycle on the loopback development service.
+
+Allowed:
+
+- Replace the volatile process memory with one local JSON file under `prototypes/driver-app/dev-server/data/`. The file is development storage for synthetic sessions, shifts, assignments, parcel states, dispatch decisions, idempotency records, operation results, and event history. It is not a database server and it is not hosted Supabase.
+- Synthetic transitions for shift, dispatch offer, assignment, merchant arrival, scan, partial and damaged pickup, hub handover, outbound assignment, customer arrival, synthetic OTP, simulated proof, failed delivery, and return handover.
+- A segregated simulation ledger for expected collection, simulated collection, pending evidence, simulated custody, discrepancy, simulated remittance, simulated receipt, and earnings projection. Its outcomes are `simulated`. They do not call a payment, settlement, or remittance service and they do not change a business balance.
+- Dispatcher decisions only through the development control `X-Dev-Dispatch`. A pending acceptance does not assign the task.
+
+Still rejected on this service: real `remit`, `cod`, `custody`, and `delivered` commands. Pickup responses still omit customer address, contact, and COD. The service stays bound to `127.0.0.1`. Contracts remain development-only and are not `/driver/v2`.
+
+This authorization does not close G0, ED-01, D09, or UX-09. It does not authorize production Driver implementation, production authentication, production API integration, hosted database access, remote provisioning, migrations, store publishing, or deployment. H1–H8 and V2-01 remain unauthorized.
+
 ---
 
 ## Preceding Governance / Merged Phases

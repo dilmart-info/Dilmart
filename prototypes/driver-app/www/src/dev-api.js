@@ -10,6 +10,7 @@ export async function devCall(path, options = {}) {
     if (options.token) headers.authorization = `Bearer ${options.token}`;
     if (options.idempotencyKey) headers["idempotency-key"] = options.idempotencyKey;
     if (options.simulate) headers["x-dev-simulate"] = options.simulate;
+    if (options.dispatch) headers["x-dev-dispatch"] = "1";
     const response = await globalThis.fetch(`${options.origin || ORIGIN}${path}`, {
       method: options.method || "GET",
       headers,
@@ -31,3 +32,7 @@ export const devTasks = (token) => devCall("/dev/driver/tasks", { token });
 export const devShift = (token, body, key) => devCall("/dev/driver/shift", { method: "POST", token, body, idempotencyKey: key });
 export const devSync = (token, operations, key) => devCall("/dev/driver/sync", { method: "POST", token, body: { operations }, idempotencyKey: key });
 export const devOffer = (token, id, body, key) => devCall(`/dev/driver/offers/${id}`, { method: "POST", token, body, idempotencyKey: key });
+export const devOffers = (token) => devCall("/dev/driver/offers", { token });
+export const devTransition = (token, id, body, key) => devCall(`/dev/driver/tasks/${id}/transition`, { method: "POST", token, body, idempotencyKey: key });
+export const devDispatch = (token, body, key) => devCall("/dev/driver/dispatch", { method: "POST", token, body, idempotencyKey: key, dispatch: true });
+export const devSim = (token, body, key) => devCall("/dev/driver/sim", { method: "POST", token, body, idempotencyKey: key });

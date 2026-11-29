@@ -1,4 +1,4 @@
-import { devOffer, devSession, devShift, devSync, devTasks } from "./dev-api.js";
+import { devDispatch, devOffer, devOffers, devSession, devShift, devSim, devSync, devTasks, devTransition } from "./dev-api.js";
 import { ACTOR, createState } from "./fixtures.js";
 import { reduce } from "./reducer.js";
 import { render } from "./render.js";
@@ -58,8 +58,17 @@ async function loadTasks() {
     apply({ type: "api-notice", title: "عزل الدور غير محفوظ", text: "أُوقف التحميل لأن الاستجابة احتوت بيانات ممنوعة على دور الجمع." });
     return;
   }
-  const task = result.status === 200 && result.payload && Array.isArray(result.payload.tasks) ? result.payload.tasks[0] : null;
-  apply({ type: "tasks-loaded", task });
+  const tasks = result.status === 200 && result.payload && Array.isArray(result.payload.tasks) ? result.payload.tasks : null;
+  const task = tasks ? tasks[0] || null : null;
+  apply({ type: "tasks-loaded", task, empty: Array.isArray(tasks) && tasks.length === 0 });
+}
+
+async function loadOffers() {
+  if (!sessionToken) return;
+  const result = await devOffers(sessionToken);
+  const offers = result.status === 200 && result.payload && Array.isArray(result.payload.offers) ? result.payload.offers : [];
+  const offer = offers.find((item) => item.status === "pending") || offers.find((item) => item.status === "open") || null;
+  if (offer) apply({ type: "offers-loaded", offer });
 }
 
 async function openSession(phone, code) {
@@ -68,6 +77,7 @@ async function openSession(phone, code) {
   if (result.status === 200 && result.payload && result.payload.token) {
     sessionToken = result.payload.token;
     await writeSecret(TOKEN_KEY, sessionToken);
+    await loadOffers();
     await loadTasks();
     return;
   }
@@ -105,15 +115,20 @@ async function flushPending() {
     kind: item.kind || "scan",
     parcelId: item.parcelId || "",
     status: "scanned",
-    taskId: item.taskId || state.taskId || "DM-TASK-2048",
+    taskId: item.taskId || state.taskId || "",
     expectedVersion: state.taskVersion || 1,
-  })).filter((item) => item.parcelId);
-  if (!operations.length) return;
+  })).filter((item) => item.parcelId && item.taskId);
+  if (!operations.length) {
+    if (allowedOps().length) apply({ type: "api-notice", title: "لا مهمة معينة", text: "لم يُرسل الطلب لأن الخادم لم يعين مهمة." });
+    return;
+  }
   if (!sessionToken || state.offline) {
     apply({ type: "api-notice", title: "بانتظار الاتصال", text: "العمليات المسموحة تبقى معلّقة. لم يُسجل تأكيد." });
     return;
   }
-  const key = `sync-${operations.map((item) => item.id).join(".")}`.slice(0, 80);
+  const key = operations.length === 1 && operations[0].kind === "scan"
+    ? `scan-${operations[0].parcelId}`
+    : `sync-${operations.map((item) => item.id).join(".")}`.slice(0, 80);
   await sendOps(operations, key);
 }
 
@@ -146,6 +161,7 @@ async function publishScan(code, stored) {
   const duplicate = stored === "duplicate";
   apply({ type: "scan-code", code, stored, hold: !duplicate });
   if (!code || duplicate || state.screen === "UI-21") return;
+  if (!state.taskId) return;
   await enqueueLocal({ id: `scan-${code}`, kind: "scan", payload: code }).catch(() => {});
   if (!sessionToken || state.offline) return;
   await sendOps([{
@@ -153,7 +169,7 @@ async function publishScan(code, stored) {
     kind: "scan",
     parcelId: code,
     status: "scanned",
-    taskId: state.taskId || "DM-TASK-2048",
+    taskId: state.taskId,
     expectedVersion: state.taskVersion || 1,
   }], `scan-${code}`);
 }
@@ -168,7 +184,7 @@ async function rejectBlocked() {
     kind: "remit",
     parcelId: "DM-P-2048",
     status: "remit",
-    taskId: state.taskId || "DM-TASK-2048",
+    taskId: state.taskId || "",
     expectedVersion: state.taskVersion || 1,
   }], "remit-demo");
 }
@@ -179,13 +195,156 @@ async function acceptOfferWithServer() {
     return;
   }
   apply({ type: "api-loading", text: "جارٍ إرسال قبول العرض" });
-  const result = await devOffer(sessionToken, "DM-OFFER-2048", { action: "accept", expectedVersion: 1 }, "offer-accept");
+  const result = await devOffer(sessionToken, state.offerId, { action: "accept", expectedVersion: state.offerVersion || 1 }, `offer-accept-${state.offerVersion || 1}`);
   const outcome = result.payload && result.payload.outcome;
   if (result.status === 202 || outcome === "pending" || outcome === "replayed") {
-    apply({ type: "accept-offer" });
+    apply({ type: "accept-offer", version: result.payload.version });
+    await loadTasks();
     return;
   }
   apply({ type: "api-notice", title: result.status === 0 ? "خادم التطوير غير متاح" : "رفض الخادم", text: "لم يُقبل العرض ولم يُعيَّن." });
+}
+
+const TRANSITION_ACTION = {
+  "arrive-merchant": "arrive-merchant",
+  partial: "partial",
+  handover: "handover",
+  "pickup-complete": "handover",
+  "hub-arrive": "hub-arrive",
+  "hub-inbound": "hub-scan",
+  "customer-arrive": "customer-arrive",
+  "fail-delivery": "fail-delivery",
+  "return-authorize": "return-task",
+  "return-handover": "return-handover",
+  damaged: "damaged",
+  otp: "otp-submit",
+};
+
+async function runTransition(transition, extra = {}) {
+  if (!sessionToken || state.offline) {
+    apply({ type: "api-notice", title: "خادم التطوير غير متاح", text: "لم يُرسل الطلب ولم يُسجل تأكيد." });
+    return;
+  }
+  if (!state.taskId) {
+    apply({ type: "api-notice", title: "لا مهمة معينة", text: "لا يُرسل الطلب دون هوية مهمة من الخادم." });
+    return;
+  }
+  apply({ type: "api-loading", text: "جارٍ إرسال العملية إلى خادم التطوير" });
+  const result = await devTransition(sessionToken, state.taskId, {
+    transition,
+    expectedVersion: state.taskVersion || 1,
+    ...extra,
+  }, `${transition}-${state.taskVersion || 0}-${extra.parcelId || extra.code || "op"}`);
+  const outcome = result.payload && result.payload.outcome;
+  if (outcome === "confirmed" || outcome === "replayed") {
+    if (result.payload.task) apply({ type: "tasks-loaded", task: result.payload.task });
+    const type = TRANSITION_ACTION[transition];
+    if (type) apply({ type, server: true, code: extra.code });
+    return;
+  }
+  const code = result.payload && result.payload.code;
+  apply({
+    type: "api-notice",
+    title: code === "obligations" ? "التزامات مفتوحة" : code === "stale" ? "المهمة لم تعد حديثة" : "رفض الخادم",
+    text: "لم يُعتمد الطلب على خادم التطوير.",
+  });
+}
+
+async function runDispatch(actionName) {
+  if (!sessionToken || state.offline) {
+    apply({ type: "api-notice", title: "خادم التطوير غير متاح", text: "لم يُرسل قرار التطوير." });
+    return;
+  }
+  const offerAction = actionName === "assign" || actionName === "reject" || actionName === "expire";
+  if (offerAction && !state.offerId) {
+    apply({ type: "api-notice", title: "لا عرض", text: "لا يوجد عرض تطوير لإرسال القرار." });
+    return;
+  }
+  if (!offerAction && !state.taskId) {
+    apply({ type: "api-notice", title: "لا مهمة معينة", text: "لا يُرسل القرار دون هوية مهمة من الخادم." });
+    return;
+  }
+  const body = offerAction
+    ? { action: actionName, offerId: state.offerId, expectedVersion: state.offerVersion || 1 }
+    : { action: actionName, taskId: state.taskId, expectedVersion: state.taskVersion || 1 };
+  const result = await devDispatch(sessionToken, body, `dispatch-${actionName}-${body.expectedVersion}`);
+  const outcome = result.payload && result.payload.outcome;
+  if (outcome !== "confirmed" && outcome !== "replayed" && outcome !== "simulated") {
+    apply({ type: "api-notice", title: "رفض الخادم", text: "لم يُعتمد قرار التطوير." });
+    return;
+  }
+  if (result.payload.offer) apply({ type: "offers-loaded", offer: result.payload.offer });
+  if (result.payload.task) apply({ type: "tasks-loaded", task: result.payload.task });
+  if (actionName === "assign" || actionName === "hub-confirm" || actionName === "outbound") apply({ type: "server-confirm" });
+  if (actionName === "reject") apply({ type: "decline-offer" });
+  if (actionName === "expire") apply({ type: "expire-offer" });
+  if (actionName === "sim-deliver") {
+    apply({ type: "api-notice", title: "تسليم تجريبي", text: "سجل خادم التطوير محاكاة تسليم. ليست حالة تسليم إنتاجية." });
+  }
+}
+
+async function closeShift() {
+  if (!sessionToken || state.offline) {
+    apply({ type: "api-notice", title: "خادم التطوير غير متاح", text: "لم يُغلق الدوام ولم يُسجل تأكيد." });
+    return;
+  }
+  const result = await devShift(sessionToken, { action: "end", expectedVersion: state.shiftVersion || 0 }, `shift-end-${state.shiftVersion || 0}`);
+  const outcome = result.payload && result.payload.outcome;
+  if (outcome === "confirmed" || outcome === "replayed") {
+    apply({ type: "shift-closed", shiftVersion: result.payload.version });
+    return;
+  }
+  if (result.payload && result.payload.code === "obligations") {
+    apply({ type: "review-open" });
+    return;
+  }
+  apply({ type: "api-notice", title: "رفض الخادم", text: "لم تُغلق الوردية." });
+}
+
+async function confirmDevelopment() {
+  if (state.awaiting === "remit" || state.screen === "UI-35" || state.screen === "UI-31" || state.screen === "UI-32") {
+    apply({ type: "api-notice", title: "لا تُحسم العهدة محلياً", text: "تأكيد التطوير لا يغلق التحصيل ولا التسليم الإنتاجي." });
+    return;
+  }
+  if (state.awaiting === "offer") {
+    await runDispatch("assign");
+    return;
+  }
+  if (state.screen === "UI-18" || state.awaiting === "pickup") {
+    await runTransition("hub-arrive");
+    return;
+  }
+  if (state.awaiting === "hub-in") {
+    await runDispatch("hub-confirm");
+    return;
+  }
+  if (state.awaiting === "hub-out") {
+    await runDispatch("outbound");
+    return;
+  }
+  apply({ type: "api-notice", title: "لا قرار معلّق", text: "لا يوجد قرار تطوير ينتظر التأكيد." });
+}
+
+async function collectSimulation() {
+  if (!sessionToken || state.offline) {
+    apply({ type: "api-notice", title: "خادم التطوير غير متاح", text: "لم يُسجل تحصيل تجريبي." });
+    return;
+  }
+  const result = await devSim(sessionToken, { action: "collect", amount: state.codExpected || 0 }, `sim-collect-${state.taskVersion || 0}`);
+  if (result.payload && result.payload.outcome === "simulated") {
+    const ledger = result.payload.ledger || {};
+    apply({
+      type: "api-notice",
+      title: "تحصيل تجريبي",
+      text: `المبلغ المتوقع ${ledger.expected || 0}. الحيازة محاكاة وليست تسوية مالية.`,
+    });
+    return;
+  }
+  apply({
+    type: "api-notice",
+    title: result.payload && result.payload.code === "isolated" ? "عزل الدور" : "رفض الخادم",
+    text: "لم يُقبل التحصيل التجريبي، وبقيت أوامر التسوية الحقيقية مرفوضة.",
+  });
 }
 
 window.addEventListener("popstate", () => apply({ type: "back" }, true));
@@ -193,13 +352,17 @@ window.addEventListener("popstate", () => apply({ type: "back" }, true));
 app.addEventListener("submit", (event) => {
   event.preventDefault();
   const data = new FormData(event.target);
-  if (event.target.id === "sign-in") apply({ type: "sign-in", phone: String(data.get("phone") || ""), code: String(data.get("code") || "") });
+  if (event.target.id === "sign-in") apply({ type: "sign-in", phone: String(data.get("phone") || ""), code: String(data.get("code") || ""), device: onDevice() });
   if (event.target.id === "verify") {
     const code = String(data.get("otp") || "");
     apply({ type: "verify", code });
     if (onDevice() && state.screen === "UI-09") openSession(state.draftPhone, code).catch(() => {});
   }
-  if (event.target.id === "otp") apply({ type: "otp-submit", code: String(data.get("otp") || "") });
+  if (event.target.id === "otp") {
+    const code = String(data.get("otp") || "");
+    if (onDevice()) runTransition("otp", { code }).catch(() => {});
+    else apply({ type: "otp-submit", code });
+  }
   if (event.target.id === "cod") apply({ type: "cod-submit", amount: String(data.get("amount") || "") });
   if (event.target.id === "manual-barcode") {
     const code = String(data.get("barcode") || "").trim();
@@ -271,6 +434,10 @@ app.addEventListener("click", (event) => {
         return;
       }
       if (fix.status !== "ok") {
+        if (state.location === "allowed" && action === "start-readiness") {
+          apply({ type: "start-readiness" });
+          return;
+        }
         apply({ type: "gps-stale" });
         return;
       }
@@ -291,6 +458,94 @@ app.addEventListener("click", (event) => {
   }
   if (action === "accept-offer" && onDevice()) {
     acceptOfferWithServer().catch(() => {});
+    return;
+  }
+  if (action === "decline-offer" && onDevice()) {
+    devOffer(sessionToken, state.offerId, { action: "decline", expectedVersion: state.offerVersion || 1 }, `offer-decline-${state.offerVersion || 1}`).then((result) => {
+      if (result.status === 200) {
+        apply({ type: "offers-loaded", offer: { id: state.offerId, version: result.payload.version } });
+        apply({ type: "decline-offer" });
+        return;
+      }
+      apply({ type: "api-notice", title: "رفض الخادم", text: "لم يُرفض العرض." });
+    }).catch(() => {});
+    return;
+  }
+  if (action === "server-confirm" && onDevice()) {
+    confirmDevelopment().catch(() => {});
+    return;
+  }
+  if (action === "arrive-merchant" && onDevice()) {
+    runTransition("arrive-merchant").catch(() => {});
+    return;
+  }
+  if (action === "partial" && onDevice()) {
+    runTransition("partial").catch(() => {});
+    return;
+  }
+  if (action === "handover" && onDevice()) {
+    runTransition("pickup-complete").catch(() => {});
+    return;
+  }
+  if (action === "hub-scan" && onDevice()) {
+    runTransition("hub-inbound").catch(() => {});
+    return;
+  }
+  if (action === "customer-arrive" && onDevice()) {
+    runTransition("customer-arrive").catch(() => {});
+    return;
+  }
+  if (action === "fail-delivery" && onDevice()) {
+    runTransition("fail-delivery").catch(() => {});
+    return;
+  }
+  if (action === "return-task" && onDevice()) {
+    runTransition("return-authorize").catch(() => {});
+    return;
+  }
+  if (action === "return-handover" && onDevice()) {
+    runTransition("return-handover").catch(() => {});
+    return;
+  }
+  if (action === "damaged" && onDevice()) {
+    const parcel = state.parcels.find((item) => item.status === "expected");
+    runTransition("damaged", { parcelId: parcel ? parcel.id : "" }).catch(() => {});
+    return;
+  }
+  if (action === "review-open" && onDevice()) {
+    closeShift().catch(() => {});
+    return;
+  }
+  if (action === "shift-end" && onDevice()) {
+    closeShift().catch(() => {});
+    return;
+  }
+  if (action === "dispatch-assign" && onDevice()) {
+    runDispatch("assign").catch(() => {});
+    return;
+  }
+  if (action === "dispatch-reject" && onDevice()) {
+    runDispatch("reject").catch(() => {});
+    return;
+  }
+  if (action === "dispatch-expire" && onDevice()) {
+    runDispatch("expire").catch(() => {});
+    return;
+  }
+  if (action === "dispatch-hub" && onDevice()) {
+    runDispatch("hub-confirm").catch(() => {});
+    return;
+  }
+  if (action === "dispatch-outbound" && onDevice()) {
+    runDispatch("outbound").catch(() => {});
+    return;
+  }
+  if (action === "dispatch-deliver" && onDevice()) {
+    runDispatch("sim-deliver").catch(() => {});
+    return;
+  }
+  if (action === "sim-collect" && onDevice()) {
+    collectSimulation().catch(() => {});
     return;
   }
   if (action === "local-sync" && onDevice()) {

@@ -69,7 +69,7 @@ const views = {
   },
   offer(state) {
     return page(state, "عرض مهمة جديدة", `<bdi>00:32</bdi> • ${modeLine(state)}`, `
-      <section class="card"><h2>${esc(state.merchant)}</h2><p class="lede">${state.mode === "delivery" ? "شحنة جاهزة للتسليم" : "3 طرود جاهزة للاستلام"}</p><p><bdi>2.4 كم</bdi> • <bdi>8 دقائق</bdi> تقديرية</p><p>الأجر المتوقع: ${iqd(1500)}</p><p class="muted">لا يتم التعيين قبل تأكيد الخادم</p><p class="muted"><bdi>DM-TASK-2048</bdi></p></section>
+      <section class="card"><h2>${esc(state.merchant)}</h2><p class="lede">${state.mode === "delivery" ? "شحنة جاهزة للتسليم" : "3 طرود جاهزة للاستلام"}</p><p><bdi>2.4 كم</bdi> • <bdi>8 دقائق</bdi> تقديرية</p><p>الأجر المتوقع: ${iqd(1500)}</p><p class="muted">لا يتم التعيين قبل تأكيد الخادم</p><p class="muted"><bdi>${esc(state.offerId || "بانتظار التعيين")}</bdi></p></section>
       ${button("قبول المهمة", "accept-offer")}
       ${button("رفض العرض", "decline-offer", "secondary")}`);
   },
@@ -373,7 +373,14 @@ function devScreen(state) {
     ${button("رفض الجهاز", "device-deny", "secondary")}
     ${button("السماح بالموقع", "location-allow", "secondary")}
     ${button("تبديل مؤشر الاتصال", "offline-toggle", "secondary")}
-    ${button("إنهاء العرض تجريبياً", "expire-offer", "secondary")}
+    ${button("تعيين العرض", "dispatch-assign", "secondary")}
+    ${button("رفض التعيين", "dispatch-reject", "secondary")}
+    ${button("إنهاء العرض", "dispatch-expire", "secondary")}
+    ${button("تأكيد المركز", "dispatch-hub", "secondary")}
+    ${button("تعيين صادر", "dispatch-outbound", "secondary")}
+    ${button("تأكيد التسليم التجريبي", "dispatch-deliver", "secondary")}
+    ${button("تحصيل تجريبي", "sim-collect", "secondary")}
+    ${button("إغلاق الوردية", "shift-end", "secondary")}
     ${button("مزامنة العمليات المسموحة", "local-sync", "secondary")}
     ${button("إرسال تسوية يرفضها الخادم", "sync-blocked", "secondary")}
     ${button("إشعار مهمة تجريبي", "notify-task", "secondary")}
