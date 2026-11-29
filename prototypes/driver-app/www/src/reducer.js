@@ -336,8 +336,10 @@ export function reduce(state, action) {
         shiftVersion: action.shiftVersion || state.shiftVersion,
         dialog: { title: "أُغلقت الوردية", text: "أكد خادم التطوير إغلاق الوردية التجريبية. لا يوجد إغلاق إنتاجي." },
       }, "UI-12");
-    case "review-open":
-      return go(dialog(state, "الوردية ما زالت مفتوحة", "توجد مهام أو عهدة غير محسومة. لم يُغلق الدوام."), home(state));
+    case "review-open": {
+      const attempt = (state.shiftEndAttempt || 0) + (action.server ? 1 : 0);
+      return go(dialog({ ...state, shiftEndAttempt: attempt }, "الوردية ما زالت مفتوحة", "توجد مهام أو عهدة غير محسومة. لم يُغلق الدوام."), home(state));
+    }
     case "theme": {
       const theme = action.theme === "dark" ? "dark" : "light";
       const screen = state.screen === "UI-01" || state.screen === "UI-54" ? (theme === "dark" ? "UI-54" : "UI-01") : state.screen;

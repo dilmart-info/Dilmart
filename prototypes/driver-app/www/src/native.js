@@ -64,6 +64,7 @@ export function snapshot(state) {
     shiftVersion: state.shiftVersion || 0,
     syncHeadline: state.syncHeadline || "",
     phase: state.phase || "",
+    shiftEndAttempt: state.shiftEndAttempt || 0,
     actor: state.actor || "",
     financeKnown: state.financeKnown === true,
   };

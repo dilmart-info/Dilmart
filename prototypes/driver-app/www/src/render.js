@@ -18,17 +18,30 @@ function shownMoney(known, value) {
   return iqd(value);
 }
 
+const CLOSED_PHASES = new Set(["closed", "return-closed", "sim-closed"]);
+
+// A task is active only while assigned and not closed by the server or locally.
+function activeTask(state) {
+  return Boolean(state.taskId) && state.stage !== "done" && !CLOSED_PHASES.has(state.phase);
+}
+
 function parcelLine(state) {
-  if (!state.taskId) return "لا مهمة معينة من خادم التطوير";
+  if (!activeTask(state)) return "لا مهمة معينة من خادم التطوير";
   const count = state.parcels.length;
   if (!count) return "لا طرود في المهمة";
   return state.mode === "delivery" ? `${count} شحنة في المهمة المعينة` : `${count} طرود في المهمة المعينة`;
 }
 
 function parcelProgress(state) {
-  if (!state.taskId || !state.parcels.length) return "لا مهمة معينة";
+  if (!activeTask(state) || !state.parcels.length) return "لا مهمة معينة";
   const done = state.parcels.filter((item) => item.status !== "expected").length;
   return `${done} / ${state.parcels.length}`;
+}
+
+function pendingBanner(state) {
+  const pending = state.sync.filter((item) => item.status === "pending").length;
+  if (!pending) return "";
+  return banner("warning", "معلّق", "عمليات معلقة", `عدد العمليات غير المؤكدة: ${pending}`).replace(`: ${pending}`, `: <bdi>${pending}</bdi>`);
 }
 
 function banner(kind, mark, title, text) {
@@ -79,7 +92,7 @@ const views = {
       : `<section class="card"><p class="eyebrow">محاكاة العهدة</p><p class="figure">${shownMoney(state.financeKnown, state.held)}</p><p class="lede">الأرباح المحاكاة: ${shownMoney(state.financeKnown, state.earnings)}</p>${button("مراجعة إنهاء الوردية", "end-shift", "secondary")}</section>`;
     return page(state, dark ? "<bdi>DilMart Driver</bdi>" : "صباح الخير، مندوب DilMart", dark ? `وردية ${modeLine(state)} نشطة` : "متصل • وردية نشطة", `
       <section class="metric"><p class="eyebrow">طرود المهمة</p><p class="figure"><bdi>${parcelProgress(state)}</bdi></p><p class="muted">${esc(left)}</p></section>
-      <section class="card"><p class="lede">المهمة التالية</p><h2>${parcelLine(state)}</h2><p>${state.taskId ? esc(state.merchant) : "بانتظار التعيين"}</p><p class="muted">المسافة والوقت المتوقعان غير متاحين</p>${button(dark ? "عرض المهمة التالية" : "عرض المهمة", "open-offer")}</section>
+      <section class="card"><p class="lede">المهمة التالية</p><h2>${parcelLine(state)}</h2><p>${activeTask(state) ? esc(state.merchant) : "بانتظار التعيين"}</p><p class="muted">المسافة والوقت المتوقعان غير متاحين</p>${button(dark ? "عرض المهمة التالية" : "عرض المهمة", "open-offer")}</section>
       ${money}`);
   },
   offer(state) {
@@ -165,10 +178,10 @@ const views = {
   },
   end(state) {
     return page(state, "إنهاء الوردية", "مراجعة قبل الإنهاء", `
-      ${banner("warning", "معلّق", "عمليات معلقة", "الأدلة محفوظة في هذه المعاينة فقط.")}
-      <section class="card"><h2>الطرود بحوزتك</h2>${parcels(state)}</section>
+      ${pendingBanner(state)}
+      <section class="card"><h2>الطرود بحوزتك</h2>${activeTask(state) ? parcels(state) : "<p>لا طرود بحوزتك حسب خادم التطوير.</p>"}</section>
       <section class="card"><h2>العهدة</h2><p>${state.mode === "pickup" ? "دور الجمع لا يعرض عهدة تحصيل." : shownMoney(state.financeKnown, state.held)}</p></section>
-      ${button("مراجعة المهام المفتوحة", "review-open")}`);
+      ${button("طلب إنهاء الوردية", "review-open")}`);
   },
   route(state) {
     return page(state, "مسار جمع الطرود", "المحطة التالية مصرح بها داخل المعاينة", `

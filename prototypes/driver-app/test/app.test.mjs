@@ -7,6 +7,7 @@ import { reduce } from "../www/src/reducer.js";
 import { render } from "../www/src/render.js";
 import { nativeAdapters } from "../www/src/adapters.js";
 import { PATTERNS } from "../dev-server/fixtures/build-barcodes.mjs";
+import { shiftEndKey } from "../www/src/dev-api.js";
 
 const root = new URL("../www/", import.meta.url);
 const source = ["index.html", "app.css", "src/main.js", "src/native.js", "src/dev-api.js", "src/reducer.js", "src/render.js", "src/fixtures.js", "src/adapters.js"]
@@ -57,6 +58,33 @@ test("unknown money and distances stay unlabeled as measurements", () => {
   assert.match(delivery, /غير متاح/);
   assert.match(render({ ...createState("pickup"), screen: "UI-13", location: "override", device: "approved" }), /ليست قراءة جهاز/);
   assert.match(render({ ...createState("pickup"), screen: "UI-13", location: "allowed", position: { lat: 33.3, lng: 44.4 }, device: "approved" }), /قراءة جهاز/);
+});
+
+test("a closed task is not shown as the next task or as parcels in custody", () => {
+  const closed = { ...createState("pickup"), shift: "active", offer: "confirmed", taskId: "DM-TASK-2048", stage: "done", phase: "closed", sync: [] };
+  const home = render({ ...closed, screen: "UI-01" });
+  assert.doesNotMatch(home, /في المهمة المعينة/);
+  assert.match(home, /لا مهمة معينة/);
+  assert.doesNotMatch(home, new RegExp(closed.merchant), "no merchant shown without an active task");
+  const end = render({ ...closed, screen: "UI-14" });
+  assert.doesNotMatch(end, /عمليات معلقة/, "no pending banner without pending operations");
+  assert.doesNotMatch(end, /DM-P-2048/, "handed-over parcels are not listed in custody");
+  assert.match(end, /طلب إنهاء الوردية/);
+  const pending = render({ ...closed, screen: "UI-14", sync: [{ id: "scan-1", label: "مسح", status: "pending", kind: "scan" }] });
+  assert.match(pending, /عمليات معلقة/);
+  assert.match(pending, /<bdi>1<\/bdi>/);
+});
+
+test("a shift close retried after an obligations rejection uses a new idempotency key", () => {
+  const open = { ...createState("pickup"), shift: "active", shiftVersion: 1 };
+  assert.equal(open.shiftEndAttempt, 0);
+  const rejected = reduce(open, { type: "review-open", server: true });
+  assert.equal(rejected.shiftEndAttempt, 1, "server rejection starts a new attempt");
+  assert.equal(reduce(open, { type: "review-open" }).shiftEndAttempt, 0, "local review does not");
+  assert.notEqual(shiftEndKey(1, open.shiftEndAttempt), shiftEndKey(1, rejected.shiftEndAttempt));
+  assert.notEqual(shiftEndKey(1, 0), "shift-end-1", "does not collide with keys from older builds");
+  const restored = reduce(createState("pickup"), { type: "restore", state: { ...rejected, storeVersion: 1, scenario: "pickup" } });
+  assert.equal(restored.shiftEndAttempt, 1, "attempt survives restart");
 });
 
 test("opening an already assigned task goes to its current stage, not a new offer", () => {

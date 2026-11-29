@@ -29,6 +29,10 @@ export async function devCall(path, options = {}) {
 
 export const devSession = (phone, code) => devCall("/dev/driver/session", { method: "POST", body: { phone, code } });
 export const devTasks = (token) => devCall("/dev/driver/tasks", { token });
+// The server replays any stored result for a reused key, including a rejection.
+// A close attempt made after an obligations rejection must use a new key; a
+// network retry of the same attempt keeps it.
+export const shiftEndKey = (version, attempt) => `shift-end-${version || 0}-a${attempt || 0}`;
 export const devShift = (token, body, key) => devCall("/dev/driver/shift", { method: "POST", token, body, idempotencyKey: key });
 export const devSync = (token, operations, key) => devCall("/dev/driver/sync", { method: "POST", token, body: { operations }, idempotencyKey: key });
 export const devOffer = (token, id, body, key) => devCall(`/dev/driver/offers/${id}`, { method: "POST", token, body, idempotencyKey: key });

@@ -1,4 +1,4 @@
-import { devDispatch, devOffer, devOffers, devSession, devShift, devSim, devSync, devTasks, devTransition } from "./dev-api.js";
+import { devDispatch, devOffer, devOffers, devSession, devShift, devSim, devSync, devTasks, devTransition, shiftEndKey } from "./dev-api.js";
 import { createState } from "./fixtures.js";
 import { reduce } from "./reducer.js";
 import { render } from "./render.js";
@@ -290,14 +290,14 @@ async function closeShift() {
     apply({ type: "api-notice", title: "خادم التطوير غير متاح", text: "لم يُغلق الدوام ولم يُسجل تأكيد." });
     return;
   }
-  const result = await devShift(sessionToken, { action: "end", expectedVersion: state.shiftVersion || 0 }, `shift-end-${state.shiftVersion || 0}`);
+  const result = await devShift(sessionToken, { action: "end", expectedVersion: state.shiftVersion || 0 }, shiftEndKey(state.shiftVersion, state.shiftEndAttempt));
   const outcome = result.payload && result.payload.outcome;
   if (outcome === "confirmed" || outcome === "replayed") {
     apply({ type: "shift-closed", shiftVersion: result.payload.version });
     return;
   }
   if (result.payload && result.payload.code === "obligations") {
-    apply({ type: "review-open" });
+    apply({ type: "review-open", server: true });
     return;
   }
   apply({ type: "api-notice", title: "رفض الخادم", text: "لم تُغلق الوردية." });

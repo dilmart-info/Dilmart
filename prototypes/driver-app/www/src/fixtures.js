@@ -183,6 +183,7 @@ export function createState(scenarioId = "pickup") {
     taskId: (OFFER_IDS[source.mode] || OFFER_IDS.pickup)[1],
     taskVersion: 1,
     shiftVersion: 0,
+    shiftEndAttempt: 0,
     syncHeadline: "",
   };
 }
