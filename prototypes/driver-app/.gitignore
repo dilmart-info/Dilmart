@@ -1,0 +1,8 @@
+node_modules/
+android/app/build/
+android/build/
+android/.gradle/
+android/captures/
+*.apk
+.DS_Store
+dev-server/data/

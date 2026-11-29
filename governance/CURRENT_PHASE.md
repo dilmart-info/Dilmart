@@ -32,6 +32,82 @@ READY_FOR_NEXT_DEVELOPMENT_PHASE
 
 None for runtime implementation. Only the design/documentation scope above may proceed after its authorization condition is met.
 
+## DRIVER-UI-01 mock preview exception — 2026-11-28
+
+The owner authorized one isolated, synthetic Driver UI preview (`DRIVER-UI-01`) on `prototype/driver-ui-01-foundation`. Allowed work is a separate preview package, its tests, and this scope note. It is not the H2 production package in `docs/dilmart-2.0/driver-ux/CURSOR_IMPLEMENTATION_PLAN.md`.
+
+## DRIVER development application exception — 2026-11-28
+
+The owner reviewed that preview and authorized one isolated Driver development application on the same branch: all 54 reference frames, synthetic local behavior, local tests, and an Android debug APK identified as `com.dilmart.driver.dev`.
+
+Capacitor packages already present in this repository are the packaging candidate for that debug APK. This use is not a D09 decision. SQLCipher is not implemented. The application is not part of the customer build, uses no production endpoint, and is not release-signed.
+
+This authorization does not close G0, ED-01, D09, or UX-09. It does not authorize production backend integration, production authentication, real financial transactions, hosted database access, remote migrations, store publishing, or deployment. H1–H8 and V2-01 remain unauthorized.
+
+## DRIVER-02 isolated native development exception — 2026-11-28
+
+The owner authorized one further isolated increment of `com.dilmart.driver.dev` on `prototype/driver-ui-01-foundation`. Device work is limited to the already identified Samsung development phone and to synthetic fixtures.
+
+Allowed on that development application:
+
+- Camera permission and bundled ML Kit barcode scanning for synthetic parcel codes. The Play Services scanner-module download is not the scan path.
+- One-shot foreground location and an in-app route card. No background location service. Coordinates are not sent to a production or third-party service.
+- The repository’s existing `@aparajita/capacitor-secure-storage` for one development actor key.
+- A development-only SQLCipher 4.20.0 store with a non-exportable Android Keystore key, for synthetic tasks and local recovery. This reuses the previously tested library and key-wrapping pattern. It is not the R6 spike harness, not a D09 acceptance, and not a production operation repository.
+- Device connectivity, a local synthetic queue, and a development-only local sync marker. Offline financial and custody finalization stays blocked.
+- Local notifications only. No push credentials.
+
+Dependencies are added only inside `prototypes/driver-app`: `@capacitor-mlkit/barcode-scanning` 8.2.2, `@capacitor/geolocation` 8.x, `@capacitor/local-notifications` 8.x, plus Capacitor packages and secure storage already present in the repository. Gradle adds `net.zetetic:sqlcipher-android` 4.20.0.
+
+This authorization does not close G0, ED-01, D09, or UX-09. It does not authorize production backend integration, production authentication, real financial transactions, hosted database access, remote migrations, store publishing, or deployment. H1–H8 and V2-01 remain unauthorized.
+
+## DRIVER-03 local development task API exception — 2026-11-29
+
+The owner authorized one further isolated increment: a development-only task API for `com.dilmart.driver.dev` on `prototype/driver-ui-01-foundation`.
+
+The service is an in-memory Node process bound to `127.0.0.1` only. The Samsung development phone reaches it through USB `adb reverse` to that loopback port. It uses synthetic fixtures. It is not a hosted database, not a Supabase project, and not the proposed `/driver/v2` production contract. Its DTOs are provisional and development-only.
+
+Allowed:
+
+- Synthetic session, role, capabilities, shift, task list, task detail, offer status, allowed task updates, and authoritative sync responses.
+- Development error, timeout, duplicate, and stale-version responses.
+- The Driver app may call only `http://127.0.0.1:8787`. Mock mode remains for browser UI demonstration.
+- Pickup-role responses omit customer address, contact, and COD. The server enforces that omission.
+- Offline queue and restart recovery for allowed non-financial operations. Remittance, COD settlement, and custody finalization stay rejected.
+- Cleartext is permitted only for that loopback address in the debug application.
+- A synthetic barcode fixture for camera checks. No background location and no push credentials.
+
+This authorization does not close G0, ED-01, D09, or UX-09. It does not authorize production Driver implementation, production authentication, production API integration, hosted database access, remote provisioning, migrations, store publishing, or deployment. H1–H8 and V2-01 remain unauthorized.
+
+## DRIVER-04 synthetic logistics simulation exception — 2026-11-29
+
+The owner authorized one further isolated increment of `com.dilmart.driver.dev` and `dilmart-driver-dev-api/1` on `prototype/driver-ui-01-foundation`: a complete synthetic logistics cycle on the loopback development service.
+
+Allowed:
+
+- Replace the volatile process memory with one local JSON file under `prototypes/driver-app/dev-server/data/`. The file is development storage for synthetic sessions, shifts, assignments, parcel states, dispatch decisions, idempotency records, operation results, and event history. It is not a database server and it is not hosted Supabase.
+- Synthetic transitions for shift, dispatch offer, assignment, merchant arrival, scan, partial and damaged pickup, hub handover, outbound assignment, customer arrival, synthetic OTP, simulated proof, failed delivery, and return handover.
+- A segregated simulation ledger for expected collection, simulated collection, pending evidence, simulated custody, discrepancy, simulated remittance, simulated receipt, and earnings projection. Its outcomes are `simulated`. They do not call a payment, settlement, or remittance service and they do not change a business balance.
+- Dispatcher decisions only through the development control `X-Dev-Dispatch`. A pending acceptance does not assign the task.
+
+Still rejected on this service: real `remit`, `cod`, `custody`, and `delivered` commands. Pickup responses still omit customer address, contact, and COD. The service stays bound to `127.0.0.1`. Contracts remain development-only and are not `/driver/v2`.
+
+This authorization does not close G0, ED-01, D09, or UX-09. It does not authorize production Driver implementation, production authentication, production API integration, hosted database access, remote provisioning, migrations, store publishing, or deployment. H1–H8 and V2-01 remain unauthorized.
+
+## DRIVER-05 development application completion exception — 2026-11-29
+
+The owner authorized one further isolated increment of `com.dilmart.driver.dev` on `prototype/driver-ui-01-foundation`: make the existing synthetic application coherent for owner testing. This does not create a second product and does not replace `dilmart-driver-dev-api/1` with a production API.
+
+Allowed:
+
+- Derive visible task, parcel, sync, and simulation figures from the development server or local state. Unavailable values stay unknown. Pickup actors still do not see a cash metric. Unknown custody is not displayed as zero.
+- Connect the remaining driver actions in the existing development flow to that same loopback API. Real `remit`, `cod`, `custody`, and `delivered` stay rejected. Financial testing stays on the simulation ledger.
+- A development location override is labeled as an override. It is not stored or displayed as a device GPS fix. No background location.
+- Remove the artificial in-app clock. Do not replace the launcher icon unless an approved Driver asset already exists.
+- Debug versionName `1.4` and versionCode `5` for the same application id.
+
+This authorization does not close G0, ED-01, D09, or UX-09. It does not authorize production Driver implementation, production authentication, production API integration, hosted database access, remote provisioning, migrations, store publishing, or deployment. H1–H8 and V2-01 remain unauthorized.
+
 ---
 
 ## Preceding Governance / Merged Phases
