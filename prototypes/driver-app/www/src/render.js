@@ -63,8 +63,18 @@ function nav(state) {
     : ["UI-06", "UI-34", "UI-35", "UI-36", "UI-37", "UI-50", "UI-31", "UI-32"].includes(state.screen) ? "cash"
     : ["UI-19", "UI-28", "UI-51", "UI-39"].includes(state.screen) ? "route" : "home";
   const items = [["home", "الرئيسية"], ["route", "المسار"], ["scan", "المسح"], ["cash", "العهدة"], ["profile", "حسابي"]];
-  return `<nav class="nav" aria-label="التنقل السفلي">${items.map(([id, label]) => `<button type="button" data-nav="${id}" ${current === id ? 'aria-current="page"' : ""}>${label}</button>`).join("")}</nav>`;
+  return `<nav class="tabbar" aria-label="التنقل السفلي">${items.map(([id, label]) => `<button type="button" data-nav="${id}" ${current === id ? 'aria-current="page"' : ""}>${TAB_ICON[id]}<span>${label}</span></button>`).join("")}</nav>`;
 }
+
+// Outline icons, decorative only: each tab keeps its visible text label.
+const icon = (path) => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+const TAB_ICON = {
+  home: icon('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>'),
+  route: icon('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+  scan: icon('<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M8 9v6M11 9v6M14 9v6M17 9v6"/>'),
+  cash: icon('<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><path d="M16 15h2"/>'),
+  profile: icon('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
+};
 
 function devSlot() {
   return "";
@@ -74,7 +84,9 @@ function page(state, title, lede, body) {
   const offline = state.offline ? banner("warning", "دون اتصال", "مؤشر المعاينة", "لا تُرسل العمليات إلى خادم.") : "";
   const error = state.error ? banner("danger", "تنبيه", "تعذر الإجراء", state.error) : "";
   const dialog = state.dialog ? `<div class="dialog-backdrop"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">${esc(state.dialog.title)}</h2><p>${esc(state.dialog.text)}</p>${button("حسناً، هذه معاينة", "close-dialog")}</div></div>` : "";
-  return `<div class="stack">${offline}<p class="badge">نسخة تطوير تجريبية</p><h1>${title}</h1>${lede ? `<p class="lede">${lede}</p>` : ""}${error}${body}${devSlot(state)}${nav(state)}</div>${dialog}`;
+  // The tab bar sits outside the scrolling content and is fixed to the screen bottom.
+  const tabs = nav(state);
+  return `<div class="stack${tabs ? " with-tabbar" : ""}">${offline}<p class="badge">نسخة تطوير تجريبية</p><h1>${title}</h1>${lede ? `<p class="lede">${lede}</p>` : ""}${error}${body}${devSlot(state)}</div>${tabs}${dialog}`;
 }
 
 function modeLine(state) {

@@ -390,6 +390,15 @@ async function collectSimulation() {
 
 window.addEventListener("popstate", () => apply({ type: "back" }, true));
 
+// The Android WebView shrinks when the on-screen keyboard opens. Hide the fixed tab
+// bar only while the keyboard is open; closing the keyboard does not blur the input.
+const KEYBOARD_MIN_PX = 150;
+let fullHeight = window.innerHeight;
+window.addEventListener("resize", () => {
+  fullHeight = Math.max(fullHeight, window.innerHeight);
+  document.body.classList.toggle("keyboard-open", window.innerHeight < fullHeight - KEYBOARD_MIN_PX);
+});
+
 app.addEventListener("submit", (event) => {
   event.preventDefault();
   const data = new FormData(event.target);

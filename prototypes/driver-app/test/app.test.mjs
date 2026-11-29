@@ -60,6 +60,22 @@ test("unknown money and distances stay unlabeled as measurements", () => {
   assert.match(render({ ...createState("pickup"), screen: "UI-13", location: "allowed", position: { lat: 33.3, lng: 44.4 }, device: "approved" }), /قراءة جهاز/);
 });
 
+test("bottom navigation is a fixed tab bar outside the page content", () => {
+  const screens = ["UI-01", "UI-03", "UI-20", "UI-34", "UI-43", "UI-51"];
+  for (const screen of screens) {
+    const html = render({ ...createState("delivery"), shift: "active", screen, customer: { name: "x", area: "y", phone: "z" } });
+    const stackEnd = html.indexOf("</div><nav");
+    assert.ok(stackEnd > 0, `${screen}: tab bar follows the page content instead of sitting inside it`);
+    const bar = html.slice(html.indexOf('<nav class="tabbar"'), html.indexOf("</nav>"));
+    assert.equal((bar.match(/<button /g) || []).length, 5, `${screen}: five tabs`);
+    assert.equal((bar.match(/<svg /g) || []).length, 5, `${screen}: every tab has an icon`);
+    assert.match(bar, /aria-current="page"/, `${screen}: one tab is current`);
+    assert.match(html, /class="stack with-tabbar"/, `${screen}: content leaves room for the bar`);
+  }
+  const login = render({ ...createState("pickup"), screen: "UI-07" });
+  assert.equal(login.includes("tabbar"), false, "no tab bar on sign-in screens");
+});
+
 test("a server-confirmed return handover does not wait for another confirmation", () => {
   const atReturn = { ...createState("hybrid"), shift: "active", screen: "UI-39", returnTask: { id: "R", merchant: "m", parcel: "p" } };
   const local = reduce(atReturn, { type: "return-handover" });

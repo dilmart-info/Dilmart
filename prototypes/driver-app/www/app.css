@@ -95,17 +95,40 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--primary); o
 .banner.danger { background: var(--danger-surface); color: var(--danger); }
 .banner.success { background: var(--success-surface); color: var(--success); }
 .mark { min-width: 48px; min-height: 24px; border: 1px solid currentColor; border-radius: 999px; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
-.nav { margin-top: auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; background: var(--surface); border-radius: 16px; padding: 8px; }
-[data-theme="dark"] .nav { background: transparent; }
+/* Fixed bottom tab bar: outside the page content, above the system navigation bar. */
+.tabbar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 20;
+  width: min(100%, 480px);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px 8px max(6px, env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -4px 16px rgb(16 28 43 / 8%);
+}
+.stack.with-tabbar { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+/* While the on-screen keyboard is open, it owns the bottom of the screen. */
+body.keyboard-open .tabbar { display: none; }
+/* Theme variables live on .app, so the themed colors must be applied there too. */
+.app { background: var(--bg); color: var(--text); }
+body:has(.app[data-theme="dark"]) { background: #101C2B; }
 h1, h2, p, .rows li { overflow-wrap: break-word; }
 .rows li > * { min-width: 0; }
-.nav button { min-height: 48px; border: 0; background: transparent; color: var(--muted); border-radius: 12px; font-size: 13px; }
-.nav button[aria-current="page"] { color: var(--primary); font-weight: 700; }
+.tabbar button { min-height: 56px; border: 0; background: transparent; color: var(--muted); border-radius: 12px; font-size: 12px; display: grid; justify-items: center; align-content: center; gap: 2px; padding: 4px 0; }
+.tabbar button svg { display: block; }
+.tabbar button span { line-height: 1.2; white-space: nowrap; }
+.tabbar button[aria-current="page"] { color: var(--primary); font-weight: 700; }
+.tabbar button[aria-current="page"] svg { stroke-width: 2.4; }
 .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .rows li { display: flex; justify-content: space-between; gap: 12px; min-height: 48px; align-items: center; }
 .scanner { min-height: 180px; border: 2px dashed var(--primary); border-radius: 16px; display: grid; place-items: center; text-align: center; padding: 16px; }
 .dev-slot { border: 1px dashed var(--primary); }
-.dialog-backdrop { position: fixed; inset: 0; background: rgb(16 28 43 / 55%); display: grid; place-items: center; padding: 16px; }
+.dialog-backdrop { position: fixed; inset: 0; z-index: 40; background: rgb(16 28 43 / 55%); display: grid; place-items: center; padding: 16px; }
 .dialog { width: min(100%, 360px); background: var(--surface); color: var(--text); border-radius: 16px; padding: 16px; display: grid; gap: 12px; }
 bdi, .bidi { unicode-bidi: isolate; direction: ltr; }
 @media (min-width: 840px) {
