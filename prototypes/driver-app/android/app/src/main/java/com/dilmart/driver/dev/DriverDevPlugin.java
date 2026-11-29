@@ -80,14 +80,16 @@ public class DriverDevPlugin extends Plugin {
   @PluginMethod
   public void recordScan(PluginCall call) {
     String barcode = call.getString("barcode", "").trim();
-    if (barcode.isEmpty() || barcode.length() > 80) {
+    String taskId = call.getString("taskId", "").trim();
+    if (barcode.isEmpty() || barcode.length() > 80 || taskId.isEmpty() || taskId.length() > 80) {
       reject(call, "invalid");
       return;
     }
     synchronized (lock) {
       try {
         open();
-        database.execSQL("INSERT OR IGNORE INTO scans(barcode, created_at) VALUES(?, ?)", new Object[] {barcode, System.currentTimeMillis()});
+        // Duplicates are scoped to one task; the same parcel may appear in a later task.
+        database.execSQL("INSERT OR IGNORE INTO task_scans(task_id, barcode, created_at) VALUES(?, ?, ?)", new Object[] {taskId, barcode, System.currentTimeMillis()});
         String resultCode = "recorded";
         try (Cursor cursor = database.rawQuery("SELECT changes()", null)) {
           if (cursor.moveToFirst() && cursor.getInt(0) == 0) resultCode = "duplicate";
@@ -157,6 +159,7 @@ public class DriverDevPlugin extends Plugin {
         open();
         database.execSQL("DELETE FROM app_state");
         database.execSQL("DELETE FROM scans");
+        database.execSQL("DELETE FROM task_scans");
         database.execSQL("DELETE FROM pending_sync");
         call.resolve();
       } catch (StoreException error) {
@@ -208,6 +211,7 @@ public class DriverDevPlugin extends Plugin {
       pragma(opened, "PRAGMA foreign_keys=ON");
       opened.execSQL("CREATE TABLE IF NOT EXISTS app_state (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL, updated_at INTEGER NOT NULL)");
       opened.execSQL("CREATE TABLE IF NOT EXISTS scans (barcode TEXT PRIMARY KEY, created_at INTEGER NOT NULL)");
+      opened.execSQL("CREATE TABLE IF NOT EXISTS task_scans (task_id TEXT NOT NULL, barcode TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (task_id, barcode))");
       opened.execSQL("CREATE TABLE IF NOT EXISTS pending_sync (id TEXT PRIMARY KEY, kind TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('pending','local-confirmed')), created_at INTEGER NOT NULL)");
       String cipher = scalar(opened, "PRAGMA cipher_version");
       String plain = scalar(opened, "PRAGMA integrity_check");

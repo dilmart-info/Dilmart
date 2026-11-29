@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { scanBarcode } from "../www/src/native.js";
+import { recordBarcode, scanBarcode } from "../www/src/native.js";
 
 function fakeElement() {
   return { type: "", className: "", textContent: "", remove() {}, addEventListener() {} };
@@ -30,6 +30,17 @@ function installFakes(decoded) {
   globalThis.Capacitor = { registerPlugin: (name) => (name === "BarcodeScanner" ? scanner : null) };
   return listeners;
 }
+
+test("a recorded scan is scoped to its task so a new task can scan the same parcel", async () => {
+  const calls = [];
+  globalThis.Capacitor = { registerPlugin: (name) => (name === "DriverDev" ? { recordScan: async (args) => { calls.push(args); return { result: "recorded" }; } } : null) };
+  try {
+    await recordBarcode("DM-P-2048", "DM-TASK-2048");
+    assert.deepEqual(calls, [{ barcode: "DM-P-2048", taskId: "DM-TASK-2048" }]);
+  } finally {
+    delete globalThis.Capacitor;
+  }
+});
 
 test("each camera scan removes its barcode listener when it settles", async () => {
   const listeners = installFakes("DM-P-2050");

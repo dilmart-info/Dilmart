@@ -421,7 +421,7 @@ app.addEventListener("submit", (event) => {
   }
   if (event.target.id === "manual-barcode") {
     const code = String(data.get("barcode") || "").trim();
-    recordBarcode(code).then((row) => {
+    recordBarcode(code, state.taskId).then((row) => {
       if (onDevice()) {
         publishScan(code, row && row.result).catch(() => {});
         return;
@@ -463,7 +463,7 @@ app.addEventListener("click", (event) => {
         return;
       }
       if (!scan.code) return;
-      const row = await recordBarcode(scan.code).catch(() => ({ result: "recorded" }));
+      const row = await recordBarcode(scan.code, state.taskId).catch(() => ({ result: "recorded" }));
       if (onDevice()) {
         await publishScan(scan.code, row && row.result);
         return;

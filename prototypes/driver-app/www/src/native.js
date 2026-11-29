@@ -155,10 +155,12 @@ export function scanBarcode() {
   }).catch(() => ({ code: "", reason: "unavailable" }));
 }
 
-export async function recordBarcode(code) {
+// Duplicates are counted within one task: the same parcel may be scanned again in
+// a later task (a re-pickup, a return, or a fresh development server).
+export async function recordBarcode(code, taskId) {
   const store = plugin("DriverDev");
   if (!store) return { result: "recorded" };
-  return store.recordScan({ barcode: code });
+  return store.recordScan({ barcode: code, taskId: taskId || "" });
 }
 
 export async function enqueueLocal(item) {
