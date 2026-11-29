@@ -315,8 +315,33 @@ async function submitCollection(amount) {
   await runTransition("pod");
 }
 
+async function simulateLedger(action, key) {
+  const result = await devSim(sessionToken, { action }, key);
+  if (!result.payload || result.payload.outcome !== "simulated") {
+    apply({ type: "api-notice", title: "رفض الخادم", text: "لم تُقبل المحاكاة المالية." });
+    return false;
+  }
+  const ledger = result.payload.ledger || {};
+  apply({ type: "finance-simulated", collected: ledger.collected, earnings: ledger.earnings, remittance: ledger.remittance, receipt: ledger.receipt });
+  return true;
+}
+
+// Simulated remittance request: the server marks it pending; custody stays held.
+async function requestRemittance() {
+  if (await simulateLedger("sim-remit", `sim-remit-${state.receipt || "open"}`)) apply({ type: "remit-submit" });
+}
+
+// The development fund's acknowledgment, issued by the server simulation only.
+async function acknowledgeRemittance() {
+  if (await simulateLedger("sim-receipt", `sim-receipt-${state.pendingRemit || 0}`)) apply({ type: "receipt-simulated", server: true });
+}
+
 async function confirmDevelopment() {
-  if (state.awaiting === "remit" || state.screen === "UI-35" || state.screen === "UI-31" || state.screen === "UI-32") {
+  if (state.awaiting === "remit" || state.screen === "UI-35") {
+    await acknowledgeRemittance();
+    return;
+  }
+  if (state.screen === "UI-31" || state.screen === "UI-32") {
     apply({ type: "api-notice", title: "لا تُحسم العهدة محلياً", text: "تأكيد التطوير لا يغلق التحصيل ولا التسليم الإنتاجي." });
     return;
   }
@@ -531,6 +556,10 @@ app.addEventListener("click", (event) => {
   if (action === "damaged" && onDevice()) {
     const parcel = state.parcels.find((item) => item.status === "expected");
     runTransition("damaged", { parcelId: parcel ? parcel.id : "" }).catch(() => {});
+    return;
+  }
+  if (action === "remit-submit" && onDevice()) {
+    requestRemittance().catch(() => {});
     return;
   }
   if (action === "close-task" && onDevice()) {

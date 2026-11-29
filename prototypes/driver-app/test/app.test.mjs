@@ -60,6 +60,24 @@ test("unknown money and distances stay unlabeled as measurements", () => {
   assert.match(render({ ...createState("pickup"), screen: "UI-13", location: "allowed", position: { lat: 33.3, lng: 44.4 }, device: "approved" }), /قراءة جهاز/);
 });
 
+test("simulated remittance follows the server ledger and needs a server receipt", () => {
+  const held = reduce({ ...createState("delivery"), shift: "active", screen: "UI-34" }, { type: "finance-simulated", collected: 15000, earnings: 1500, remittance: "none", receipt: null });
+  assert.equal(held.held, 15000);
+  assert.equal(held.pendingRemit, 0);
+  const pending = reduce(reduce(held, { type: "close-dialog" }), { type: "finance-simulated", collected: 15000, earnings: 1500, remittance: "pending", receipt: null });
+  assert.equal(pending.pendingRemit, 15000);
+  assert.equal(pending.held, 15000, "custody stays until acknowledged");
+  const atPending = reduce({ ...pending, dialog: null }, { type: "remit-submit" });
+  assert.equal(atPending.screen, "UI-35");
+  assert.equal(reduce(atPending, { type: "receipt-simulated" }).screen, "UI-35", "no local receipt");
+  const acked = reduce(reduce(atPending, { type: "finance-simulated", collected: 15000, earnings: 1500, remittance: "simulated", receipt: "SIM-RCP-DM-DRV-022" }), { type: "receipt-simulated", server: true });
+  assert.equal(acked.screen, "UI-36");
+  assert.equal(acked.held, 0);
+  assert.equal(acked.pendingRemit, 0);
+  assert.equal(acked.receipt, "SIM-RCP-DM-DRV-022");
+  assert.equal(acked.awaiting, null);
+});
+
 test("a server-confirmed synthetic proof of delivery leaves the amount screens", () => {
   const atCod = { ...createState("delivery"), shift: "active", screen: "UI-31", codExpected: 15000 };
   const exact = reduce(atCod, { type: "cod-submit", amount: "15000" });

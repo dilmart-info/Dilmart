@@ -140,7 +140,9 @@ export function createDevApi(options = {}) {
   function obligations(actor) {
     const openTask = state.tasks.some((task) => task.assignee === actor && !CLOSED.has(task.phase));
     const row = state.sim[actor];
-    return openTask || Boolean(row && row.remittance === "pending" && !row.receipt);
+    // Simulated custody is an obligation from collection until a simulated receipt.
+    const custody = Boolean(row && row.collected > 0 && row.remittance !== "simulated");
+    return openTask || custody || Boolean(row && row.remittance === "pending" && !row.receipt);
   }
 
   function owned(session, taskId) {

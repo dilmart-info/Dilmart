@@ -202,6 +202,10 @@ test("delivery, hybrid, and finance stay inside the simulation", async () => {
     assert.equal(collected.json.outcome, "simulated");
     assert.equal(collected.json.ledger.collected, 15000);
     assert.equal(collected.json.ledger.evidence, "pending");
+    const unremitted = await call(port, "POST", "/dev/driver/shift", {
+      token: delivery, key: "shift-unremitted", body: { action: "end", expectedVersion: 1 },
+    });
+    assert.equal(unremitted.json.code, "obligations", "collected custody blocks shift close until remitted");
     const remit = await call(port, "POST", "/dev/driver/sim", {
       token: delivery, key: "real-remit", body: { action: "remit", amount: 15000 },
     });

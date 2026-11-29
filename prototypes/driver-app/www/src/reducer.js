@@ -130,17 +130,26 @@ export function reduce(state, action) {
         },
       });
     }
-    case "finance-simulated":
+    case "finance-simulated": {
       if (state.mode === "pickup") return dialog(state, "عزل الدور", "دور الجمع لا يعرض عهدة تحصيل.");
+      const known = Number.isInteger(action.collected);
+      // Custody follows the server ledger: held until a simulated receipt, and the
+      // pending amount is the collected amount while the remittance is pending.
+      const remitted = action.remittance === "simulated";
       return {
         ...state,
-        financeKnown: Number.isInteger(action.collected),
-        held: Number.isInteger(action.collected) ? action.collected : null,
+        financeKnown: known,
+        held: known ? (remitted ? 0 : action.collected) : null,
         earnings: Number.isInteger(action.earnings) ? action.earnings : null,
-        pendingRemit: action.remittance === "pending" && Number.isInteger(action.collected) ? action.collected : null,
+        pendingRemit: known ? (action.remittance === "pending" ? action.collected : 0) : null,
         receipt: action.receipt || state.receipt,
-        dialog: { title: "تحصيل تجريبي", text: "المبالغ محاكاة على خادم التطوير وليست تسوية مالية." },
+        dialog: { title: "محاكاة مالية", text: "المبالغ محاكاة على خادم التطوير وليست تسوية مالية." },
       };
+    }
+    case "receipt-simulated":
+      // Only the development server's simulated receipt closes the remittance.
+      if (!action.server) return state;
+      return go({ ...state, awaiting: null }, "UI-36");
     case "close-task":
       if (!action.server) return dialog(state, "بانتظار الخادم", "إغلاق المهمة ينتظر تأكيد خادم التطوير.");
       return go({ ...state, stage: "done" }, home(state));
