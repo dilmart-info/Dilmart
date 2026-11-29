@@ -8,179 +8,191 @@ Integrated Application QA & Functional Completion (development-only)
 - Worktree: `D:\DilMart-driver-ui-01`
 - Application: `prototypes/driver-app/` — package `com.dilmart.driver.dev`
 - PR: #86 (OPEN, draft — not merged, not deployed)
+- Device: Samsung `R58R14KC1HZ` (the authorized device; the Pixel emulator was not used)
 
 ## 1. What was implemented
 
-This increment consolidated the existing synthetic Driver development application so it is
-coherent for full owner testing, under the DRIVER-05 authorization recorded in
-`governance/CURRENT_PHASE.md` (2026-11-29). No second product was created and the
-loopback development API (`dilmart-driver-dev-api/1`) was not replaced by a production API.
+This increment consolidated the synthetic Driver development application so the owner could
+test it end to end, under the DRIVER-05 authorization recorded in
+`governance/CURRENT_PHASE.md` (2026-11-29). No second product was created, and the loopback
+development API (`dilmart-driver-dev-api/1`) was not replaced by a production API.
 
-- Replaced misleading static fixture UI data with values derived from development-server /
-  local state, or an explicit unavailable state (`غير متاح`):
-  - Fixed task counts (`12 / 18`) → derived parcel progress (`done / total`).
-  - Static distance / ETA (`2.4 كم`, `8 دقائق`, `00:32`, `00:28`) → `غير متاح`.
-  - Static custody / earnings (`125,000`) → `shownMoney(financeKnown, value)`; unknown
-    custody renders `غير متاح`, never `0`.
-  - Static "last shift = 12", sample history, hub name, support ref, vehicle line → removed
-    or replaced with "not supplied by development server".
-- Pickup actors continue to show no cash metric (role isolation preserved on home, end-shift,
-  cash, custody screens).
-- Removed the artificial in-app status-bar clock (now only the Android system clock shows).
-- GPS: development location is labeled an override (`تجاوز تطوير، ليست قراءة جهاز`); a real
-  one-shot fix is labeled a device reading (`قراءة جهاز`). An override never masquerades as a
-  device GPS fix. No background location.
-- Connected remaining device actions to the same loopback API: on-device COD submit and shift
-  close now route through the dev simulation/transition API; real `remit`/`cod`/`custody`/
-  `delivered` stay rejected; financial testing stays on the simulation ledger.
-- Added Android hardware back-button handling (`listenForBack`): closes an open dialog, else
-  pops in-app history.
-- README: documented exactly how a future approved Driver backend replaces `www/src/dev-api.js`
-  (origin, contract name, forbidden reuse) without implementing it.
-- Version: debug `versionName 1.4`, `versionCode 5`, same application id.
+### 1.1 Consolidation (commit d0d7d48)
 
-## 2. Files changed (10)
+- Static fixture values in the UI were replaced. Each one now comes from development-server or
+  local state, or shows an explicit unavailable state (`غير متاح`):
+  - The fixed counts (`12 / 18`) became derived parcel progress.
+  - Distance and ETA show as unavailable.
+  - Custody and earnings go through `shownMoney(financeKnown, value)`, so an unknown value
+    shows `غير متاح` and never `0`.
+  - Sample history, hub name, support reference and vehicle lines were removed.
+- Pickup actors still show no cash metric.
+- The in-app clock was removed.
+- The GPS development override is labeled as an override. A real one-shot fix is labeled as a
+  device reading. No background location was added.
+- On-device COD and shift close go through the development API.
+- The Android back button is handled.
+- Debug version is `1.4` / versionCode `5`.
+
+### 1.2 Defects found during owner QA and fixed (TDD: a failing test first, then the fix)
+
+| Commit | Defect found on device | Fix |
+|---|---|---|
+| 58b2d0f | The camera never decoded the printed synthetic barcodes. The generator clipped the SVG viewBox, so every symbol was missing its stop pattern and right quiet zone. | The viewBox is now sized from the summed module widths. A test decodes every symbol on the sheet. |
+| 51f7308 | Each camera scan added a `barcodeScanned` listener and never removed it. Nine stale listeners were observed. | Each scan owns one listener and removes it when the scan settles. |
+| 832c420 | After a restart, an old coordinate was shown as if it were a current device reading. The "simulate GPS failure" buttons sat in the driver workflow. | Restore drops the stored position and requires a fresh fix. The simulation buttons moved to أدوات التطوير. |
+| 75e5919 | An already-assigned task showed the offer screen again, and arrive-at-merchant was then rejected. | The app resumes at the server-confirmed phase (`PHASE_SCREEN`). |
+| 2e15766 | One rejected shift-close stayed blocked forever, because the server replayed the rejection for the fixed idempotency key `shift-end-1`. A closed task was still shown as current. The "pending operations" banner was static. | Each close attempt uses its own key (`shiftEndKey`). Closed tasks are hidden. The banner shows the real pending count. |
+| a2a0c95 | On device, COD submit did not move forward, sent `0` for an empty amount, and skipped the mismatch screen. | The amount is validated first. A confirmed collection leads to proof (`pod-confirmed`). |
+| 5ea4d03 | Remittance was local-only. The server also let a shift close while collected, unremitted custody existed. | Remittance runs through the simulation ledger (`sim-remit`, `sim-receipt`). The server counts unremitted custody as an open obligation. |
+| 718fe2a | The fixture amount `22,000` was shown before the server released it, and `iqd(null)` printed `0`. The return handover was a dead end. | Only amounts released by the server are shown. The return handover finishes through `confirmServer`. |
+| 754c7ee | The owner asked for fixed bottom navigation. Dark mode was unreadable. | A fixed icon tab bar sits outside page content, respects the safe area, and hides only while the keyboard is open (detected from viewport height). Dark-mode colors are applied on `.app`. |
+| 8a2b1a7 | Duplicate-scan detection was global on the device. A parcel scanned in an earlier task or on an earlier server was rejected forever. | Scans are recorded per task (`task_scans`, primary key `(task_id, barcode)`). |
+
+## 2. Files changed (19, isolated to the driver app and governance)
 
 ```
-governance/CURRENT_PHASE.md                     (DRIVER-05 authorization record)
-prototypes/driver-app/README.md                 (dev-API replacement notes)
-prototypes/driver-app/android/app/build.gradle  (1.4 / vc5)
-prototypes/driver-app/test/app.test.mjs         (+1 test: unknown money/distance; finance sim flow)
-prototypes/driver-app/www/app.css               (overflow-wrap, nav sizing)
-prototypes/driver-app/www/src/fixtures.js        (actor id, financeKnown)
-prototypes/driver-app/www/src/main.js            (close-task, device COD sim, back button, actor)
-prototypes/driver-app/www/src/native.js          (snapshot actor/financeKnown, listenForBack)
-prototypes/driver-app/www/src/reducer.js         (finance-simulated, close-task, override shift)
-prototypes/driver-app/www/src/render.js          (derived/unavailable values, clock removed)
+governance/CLOSURE_REPORT_DRIVER-05.md
+governance/CURRENT_PHASE.md
+prototypes/driver-app/README.md
+prototypes/driver-app/android/app/build.gradle
+prototypes/driver-app/android/app/src/main/java/com/dilmart/driver/dev/DriverDevPlugin.java
+prototypes/driver-app/dev-server/fixtures/build-barcodes.mjs
+prototypes/driver-app/dev-server/fixtures/synthetic-barcodes.html
+prototypes/driver-app/dev-server/server.mjs
+prototypes/driver-app/package.json
+prototypes/driver-app/test/app.test.mjs
+prototypes/driver-app/test/dev-api.test.mjs
+prototypes/driver-app/test/native.test.mjs        (new)
+prototypes/driver-app/www/app.css
+prototypes/driver-app/www/src/dev-api.js
+prototypes/driver-app/www/src/fixtures.js
+prototypes/driver-app/www/src/main.js
+prototypes/driver-app/www/src/native.js
+prototypes/driver-app/www/src/reducer.js
+prototypes/driver-app/www/src/render.js
 ```
 
-Change surface is isolated to `prototypes/driver-app/` plus the governance authorization file.
-No customer-app, backend, migration, workflow, or production-config files were touched.
+No customer-app, backend, migration, workflow or production-config file was touched. The
+existing `governance/CLOSURE_REPORT.md` belongs to another task and was not modified. The
+dirty `D:\DilMart` worktree was left untouched.
 
-## 3. Tests — commands, counts, exit codes
+## 3. Tests
 
 | Command | Result | Exit |
 |---|---|---|
-| `npm test` (`node --test test/app.test.mjs test/dev-api.test.mjs`) | 15 pass / 0 fail | 0 |
+| `npm test` (`node --test test/app.test.mjs test/dev-api.test.mjs test/native.test.mjs`) | 27 pass / 0 fail | 0 |
 
-Automated walkthrough coverage includes: catalog lists 54 reference frames; hybrid flow
-reaches every reference frame; unknown money/distance stay unlabeled; pickup isolation of
-customer + cash; simulation-only finance; failed-delivery → return; durable restore after
-restart; timeout/connection treated as unconfirmed.
-
-PR #86 CI at HEAD `95434954` (pre-commit): all 3 checks SUCCESS — "Build, Lint, Test & Guard
-Baseline", "Android Foundation", "iOS Foundation". CI re-runs on the new push.
+New regression tests cover:
+- the barcode sheet decoding
+- listener removal
+- task-scoped scan recording
+- the restored position being dropped
+- resuming an assigned task at its phase
+- per-attempt shift-close keys
+- closed-task hiding
+- the COD → proof path
+- simulated remittance
+- server-released amounts only
+- return handover
+- the tab bar
+- server-side custody blocking shift close
 
 ## 4. APK
 
 | Field | Value |
 |---|---|
 | Path | `prototypes/driver-app/android/app/build/outputs/apk/debug/app-debug.apk` |
-| Size | 35,751,049 bytes (~34.1 MB) |
-| SHA-256 | `99aef1f8d94fbb3cbc6c9b5e4e9b821a6437c85bf41eb1ac05f3166ee47b8b01` |
-| versionName / versionCode | 1.4 / 5 |
+| Size | 35,751,899 bytes |
+| SHA-256 | `c6d591835583dc52246aa820a00ed199da56f1f527ed0de7221bfae57535f661` |
+| versionName / versionCode | 1.4 / 5 (confirmed installed on device) |
 | applicationId | `com.dilmart.driver.dev` |
-| Build JDK / Gradle | JDK 21.0.11 / Gradle 8.14.3 |
+| Build | JDK 21.0.11, Gradle 8.14.3, `cap sync android`, `:app:assembleDebug` |
+| Source | Built at 13:33 from the working tree that was committed unchanged as 8a2b1a7 |
 
-Built from synced web assets (`cap sync android`, 7 Capacitor plugins). APK is a build
-artifact and is NOT committed.
+The APK is a build artifact and is not committed. It was installed with `install -r`, which
+keeps app data. No other application was uninstalled.
 
-## 5. Physical-device results (Samsung `R58R14KC1HZ`)
+## 5. Physical-device results (Samsung `R58R14KC1HZ`, owner-assisted)
 
-Install `-r` (data preserved): **Success**, installed versionCode 5 / versionName 1.4.
-Launch `am start .MainActivity`: splash cleared, MainActivity rendered 1080×2340, no
-AndroidRuntime/FATAL in logcat. Durable state restored from prior install.
-
-| Item | Status | Note |
+| Area | Status | Evidence |
 |---|---|---|
-| Install on authorized Samsung | PASS | data preserved; Pixel emulator untouched |
-| Launch / render / restore / no crash | PASS | home + scan screens captured on device |
-| Home (UI-01) derived data, clock removed | PASS | shows `1 / 3`, "tasks unavailable", distance `غير متاح`, pickup = no cash |
-| Scan screen native entry | PARTIAL | camera-scan button + test codes DM-P-2048/49/50 + manual fallback shown on device; optical decode NOT TESTED |
-| Guided A–H full workflows on device | NOT TESTED | needs owner-driven interaction |
+| Install / launch / restore / no crash | PASS | Installed vc5. No `FATAL` or `AndroidRuntime` errors in logcat. |
+| Barcode: optical decode of DM-P-2048, 2049, 2050 | PASS | Real camera decode after the sheet fix. |
+| Barcode: duplicate within a task | PASS | Rejected as a duplicate. |
+| Barcode: code not in the task, and an invalid code | PASS | Rejected with a message. |
+| Barcode: cancel | PASS | The cancel button returned to the scan screen. |
+| Barcode: camera permission denied, then recovery | PASS | The denial was shown; allowing in settings restored scanning. |
+| Barcode: repeated scans with no listener build-up | PASS | After the fix, one listener per scan. |
+| GPS: real one-shot fix | PASS | Labeled `قراءة جهاز`. |
+| GPS: in-context permission prompt, denial, recovery | PASS | The owner denied, then the settings button opened app permissions; allowing there refreshed the location. |
+| GPS: unavailable or stale | PASS | Simulated from أدوات التطوير only. |
+| GPS: override cannot pose as a device fix | PASS | The override label always shows. No background location. |
+| Android back button | PASS | Closes a dialog first, then pops in-app history. |
+| Workflow A: login → device → shift → offer → pickup | PASS | Confirmed by the server. |
+| Workflow B: merchant → scan → partial pickup | PASS | |
+| Workflow C: hub inbound / outbound | PASS | |
+| Workflow D: offline queue → app restart → server restart → reconnect sync | PASS | With airplane mode on, a scan was queued locally. The app and the dev server were both restarted. When the app came back to the foreground, it synced and the server marked DM-P-2048 as scanned. |
+| Workflow E: delivery → OTP → synthetic proof → failed → return | PASS | |
+| Workflow F: simulated COD → remit → receipt → shift close | PASS | Simulation ledger only. Shift close was blocked while custody was held, then allowed. |
+| Workflow G: notification → tap → opens current task | PASS | Notification posted (id 2048, channel `driver-dev`, importance 4). Tapping it opened MainActivity on the current task's manifest (UI-03 "استلام الطرود", DM-P-2048 shown as scanned) and the notification auto-cancelled. The owner's first attempt did not register a tap (the notification was still posted), so the shade was opened and the tap was performed over adb on the same device. |
+| Workflow H: barcode suite | PASS | See the barcode rows above. |
+| Fixed tab bar (light, dark, keyboard open) | PASS | Screenshots tab-01..08. |
 
-## 6. API-only / automated results
+## 6. Observations (not fixed, recorded)
 
-All 54 reference frames render and the full synthetic logistics lifecycle (login → device
-approval → shift → dispatch → pickup → merchant → scan → partial → hub inbound/outbound →
-delivery → OTP → synthetic POD → failed → return → synthetic cash/remit → history → offline
-recovery → shift closure) is exercised by the automated suite (15/15). These are automated,
-not device walkthroughs, and are reported separately per the brief.
+- Awaiting screens do not hint that the counterparty is simulated through أدوات التطوير →
+  محاكاة رد الخادم. Owner testers needed guidance.
+- An empty manual barcode entry shows "not in task" instead of "enter a code".
+- The debug build writes decoded barcode payloads to logcat through the Capacitor bridge. A
+  production build must disable verbose bridge logging. During testing the camera also decoded
+  an unrelated Wi‑Fi QR code. Its content is not reproduced here.
+- The app does not sync while in the background. It syncs when it returns to the foreground.
+  This is expected, because background work is out of scope.
+- The COD fix (commit a2a0c95) is covered by unit tests. It was not re-run on the device with a
+  fresh delivery task after the fix.
+- The launcher icon and splash are still the Capacitor template. No approved DilMart Driver
+  asset exists, and no logo was invented.
 
-## 7. Native feature results
+## 7. Integration readiness
 
-| Feature | Status | Note |
-|---|---|---|
-| Barcode — UI, test fixtures, manual fallback | PARTIAL | verified on device; real optical decode NOT TESTED (owner + printed `dev-server/fixtures/synthetic-barcodes.html`) |
-| Barcode — duplicate / invalid / cancel / permission-denied | NOT TESTED | require camera session with owner |
-| GPS — override vs real-fix labeling | PASS (logic + automated) | asserted in tests; real one-shot fix NOT TESTED on device |
-| GPS — denial / stale / retry | PASS (automated) | reducer paths covered |
-| Back-button navigation | PARTIAL | handler added (`listenForBack`); on-device press NOT TESTED |
-| Network / offline queue / restart / server-restart / secure storage / notification tap | NOT TESTED (device) | covered by automated restore/offline tests; device run needs owner |
+- [x] UI is separated from transport. The only client transport is `www/src/dev-api.js`.
+- [x] Development DTOs, accounts and simulation-ledger actions are isolated and documented as
+  not-for-reuse.
+- [x] Server-confirmed state is distinguished from local state (`confirmServer`, awaiting flags,
+  per-attempt idempotency keys).
+- [x] Development controls live only in أدوات التطوير.
+- [x] No production endpoints or credentials are present.
+- [x] The replacement path is documented in the README.
 
-No background location. Development override cannot present as a real GPS fix.
+## 8. Edge cases handled
 
-## 8. Visual evidence
+- Unknown money shows `غير متاح`, never `0`. Amounts appear only after the server releases them.
+- Pickup actors see no cash metric.
+- A restored position is never shown as a current fix.
+- A replayed idempotent rejection no longer blocks retries for good.
+- Unremitted collected custody blocks shift close on the server.
+- Duplicate scans are scoped per task.
+- Timeouts and connection failures are treated as unconfirmed.
 
-- `drv-01-launch.png` — home (UI-01): RTL Arabic, Tajawal, no in-app clock, derived `1 / 3`,
-  unavailable distance/ETA, pickup role shows no cash custody, bottom nav.
-- `drv-02-scan.png` — scan: camera-scan button, test codes, manual fallback.
+## 9. Risks
 
-(Screenshots captured from the Samsung device this session; stored with the session, not committed.)
+- Low. Changes are confined to the synthetic development app. Real `remit`, `cod`, `custody`
+  and `delivered` commands stay rejected, and only the simulation ledger is exercised.
+- Debug bridge logging exposes decoded payloads in logcat. This is acceptable for a
+  development build only.
 
-## 9. Integration readiness checklist
-
-- [x] UI separated from transport: reducer never calls the network; only client transport is
-  `www/src/dev-api.js`.
-- [x] Development-only DTOs / dev accounts / simulation ledger actions isolated and documented
-  as not-for-reuse by a production backend.
-- [x] Mock vs API adapters distinguishable (`adapters.js`, `onDevice()` gating).
-- [x] Server-confirmed state distinguished from local (`confirmServer`, awaiting flags,
-  "pending" dialogs; local-only start labeled as such).
-- [x] Development controls behind أدوات التطوير (DEV screen), separable from normal workflow.
-- [x] No production endpoints or credentials present.
-- [x] Replacement path documented in README (replace `dev-api.js`, map responses to existing
-  reducer actions; do not reuse `X-Dev-Dispatch`, dev accounts, or simulation actions; client
-  must not send `user_id`/`merchant_id`/totals/price as authority).
-
-## 10. Edge cases handled
-
-- Unknown custody/earnings render `غير متاح`, never `0`.
-- Pickup role never shows a cash metric on any screen.
-- Development location override explicitly labeled, never shown as a device fix.
-- Timeout / connection failure treated as unconfirmed (no optimistic state).
-- Durable restore after app restart.
-
-## 11. Known limitations / remaining actual defects
-
-- Full guided physical-device walkthroughs (targets A–H) require owner-driven interaction —
-  NOT TESTED this session.
-- Real optical barcode decode (and duplicate/invalid/cancel/permission paths) NOT TESTED —
-  needs owner + printed fixture sheet.
-- Real one-shot GPS fix on device NOT TESTED.
-- Launcher icon / splash remain the Capacitor template — no approved DilMart Driver asset found
-  in the repo. Recorded as a small outstanding branding item; no logo invented.
-- Residual unused `clock` field remains in state (no longer rendered); harmless.
-
-No functional defect was found during this session's QA within the authorized scope.
-
-## 12. Risks
-
-- Low: changes isolated to the synthetic development app; customer app, backend, and production
-  config untouched. All automated tests green. Real financial/custody commands remain blocked;
-  only the simulation ledger is exercised.
-
-## 13. Explicit production blockers (unchanged)
+## 10. Explicit production blockers (unchanged)
 
 - Production Driver implementation remains UNAUTHORIZED.
 - G0 remains OPEN / BLOCKED. ED-01 remains OPEN. D09 remains OPEN unless separately adjudicated.
-  UX-09 retains its actual status.
-- No production backend integration, production authentication, hosted database access, remote
-  provisioning, DDL/migrations, store publishing, or deployment performed or authorized.
-- `NETLIFY_PRODUCTION_DEPLOY_ENABLED` is a gate; publish occurs only when the variable is exactly
-  `true`. No deploy triggered.
+  UX-09 keeps its actual status.
+- None of the following was performed or is authorized: production backend integration,
+  production authentication, hosted database access, remote provisioning, DDL or migrations,
+  store publishing, deployment, or actual financial operations.
+- PR #86 stays a draft. It was not merged and not deployed.
 
 ## Status legend
 
-PASS = verified this session · PARTIAL = partly verified, remainder noted · NOT TESTED =
-requires owner/device interaction not performed · BLOCKED = governance-gated.
+PASS = verified this session · PARTIAL = partly verified, remainder noted · NOT TESTED = not
+performed · BLOCKED = governance-gated.
