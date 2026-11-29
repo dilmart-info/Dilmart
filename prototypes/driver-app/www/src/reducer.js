@@ -281,9 +281,14 @@ export function reduce(state, action) {
     case "otp-submit":
       if (action.code !== CODE) return { ...state, error: "رمز التسليم غير مطابق." };
       return go(state, "UI-31");
+    case "pod-confirmed":
+      // Only the development server's confirmation completes the synthetic delivery.
+      if (!action.server) return state;
+      return go({ ...state, awaiting: null, delivery: "confirmed-sim" }, "UI-33");
     case "cod-submit": {
-      const amount = Number(String(action.amount || "").replace(/[^\d]/g, ""));
-      if (!Number.isInteger(amount) || amount < 0) return { ...state, error: "أدخل مبلغاً صحيحاً بالدينار." };
+      const digits = String(action.amount || "").replace(/[^\d]/g, "");
+      const amount = Number(digits);
+      if (!digits || !Number.isInteger(amount) || amount < 0) return { ...state, error: "أدخل مبلغاً صحيحاً بالدينار." };
       if (amount !== state.codExpected) return go({ ...state, codActual: amount }, "UI-32");
       return { ...state, codActual: amount, awaiting: "delivery", error: "" };
     }

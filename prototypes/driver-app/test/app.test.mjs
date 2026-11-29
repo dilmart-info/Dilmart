@@ -60,6 +60,21 @@ test("unknown money and distances stay unlabeled as measurements", () => {
   assert.match(render({ ...createState("pickup"), screen: "UI-13", location: "allowed", position: { lat: 33.3, lng: 44.4 }, device: "approved" }), /قراءة جهاز/);
 });
 
+test("a server-confirmed synthetic proof of delivery leaves the amount screens", () => {
+  const atCod = { ...createState("delivery"), shift: "active", screen: "UI-31", codExpected: 15000 };
+  const exact = reduce(atCod, { type: "cod-submit", amount: "15000" });
+  assert.equal(exact.error, "");
+  const delivered = reduce(exact, { type: "pod-confirmed", server: true });
+  assert.equal(delivered.screen, "UI-33");
+  assert.equal(delivered.delivery, "confirmed-sim");
+  assert.equal(delivered.awaiting, null);
+  const diff = reduce(atCod, { type: "cod-submit", amount: "12000" });
+  assert.equal(diff.screen, "UI-32", "a mismatch is shown before the proof is sent");
+  assert.equal(reduce(diff, { type: "pod-confirmed", server: true }).screen, "UI-33");
+  assert.ok(reduce(atCod, { type: "cod-submit", amount: "" }).error, "an empty amount is rejected locally");
+  assert.equal(reduce(atCod, { type: "pod-confirmed" }).screen, "UI-31", "no local completion without the server");
+});
+
 test("a closed task is not shown as the next task or as parcels in custody", () => {
   const closed = { ...createState("pickup"), shift: "active", offer: "confirmed", taskId: "DM-TASK-2048", stage: "done", phase: "closed", sync: [] };
   const home = render({ ...closed, screen: "UI-01" });
@@ -113,6 +128,9 @@ test("a restored session never presents an old coordinate as a device reading", 
   assert.equal(html.includes("33.30000"), false);
   assert.doesNotMatch(html, /قراءة جهاز:/);
   assert.equal(html.includes('data-action="gps-stale"'), false, "failure simulation stays in development tools");
+  const permissions = render({ ...createState("pickup"), screen: "UI-10", device: "approved" });
+  assert.equal(permissions.includes('data-action="location-deny"'), false, "denial simulation stays in development tools");
+  assert.match(render({ ...createState("pickup"), screen: "DEV" }), /data-action="location-deny"/);
   assert.equal(reduce(createState("pickup"), { type: "restore", state: { ...saved, location: "override" } }).location, "override");
 });
 

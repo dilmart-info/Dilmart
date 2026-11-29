@@ -151,7 +151,6 @@ const views = {
       <section class="card"><h2>الكاميرا</h2><p class="muted">لمسح رموز الطرود</p></section>
       <section class="card"><h2>الإشعارات</h2><p class="muted">لعرض المهام وتحديثات التشغيل</p></section>
       ${button("متابعة إعداد الصلاحيات", "permissions-allow")}
-      ${button("محاكاة رفض الموقع", "location-deny", "secondary")}
       <p class="muted">تطبيق أندرويد يطلب إذن الجهاز. المعاينة في المتصفح تبقى محلية.</p>`);
   },
   location() {
@@ -411,6 +410,7 @@ function devScreen(state) {
     ${button("رفض الجهاز", "device-deny", "secondary")}
     ${button("تجاوز الموقع للتطوير", "location-allow", "secondary")}
     ${button("محاكاة تعذر تحديث الموقع", "gps-stale", "secondary")}
+    ${button("محاكاة رفض الموقع", "location-deny", "secondary")}
     ${button("تبديل مؤشر الاتصال", "offline-toggle", "secondary")}
     ${button("تعيين العرض", "dispatch-assign", "secondary")}
     ${button("رفض التعيين", "dispatch-reject", "secondary")}

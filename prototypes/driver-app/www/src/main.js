@@ -220,6 +220,7 @@ const TRANSITION_ACTION = {
   "return-handover": "return-handover",
   damaged: "damaged",
   otp: "otp-submit",
+  pod: "pod-confirmed",
 };
 
 async function runTransition(transition, extra = {}) {
@@ -303,6 +304,17 @@ async function closeShift() {
   apply({ type: "api-notice", title: "رفض الخادم", text: "لم تُغلق الوردية." });
 }
 
+async function submitCollection(amount) {
+  const result = await devSim(sessionToken, { action: "collect", amount }, `sim-collect-${state.taskVersion || 0}`);
+  if (!result.payload || result.payload.outcome !== "simulated") {
+    apply({ type: "api-notice", title: "رفض الخادم", text: "لم تُقبل المحاكاة المالية." });
+    return;
+  }
+  const ledger = result.payload.ledger || {};
+  apply({ type: "finance-simulated", collected: ledger.collected, earnings: ledger.earnings, remittance: ledger.remittance, receipt: ledger.receipt });
+  await runTransition("pod");
+}
+
 async function confirmDevelopment() {
   if (state.awaiting === "remit" || state.screen === "UI-35" || state.screen === "UI-31" || state.screen === "UI-32") {
     apply({ type: "api-notice", title: "لا تُحسم العهدة محلياً", text: "تأكيد التطوير لا يغلق التحصيل ولا التسليم الإنتاجي." });
@@ -368,19 +380,10 @@ app.addEventListener("submit", (event) => {
     else apply({ type: "otp-submit", code });
   }
   if (event.target.id === "cod") {
-    const amount = String(data.get("amount") || "");
-    if (onDevice()) {
-      const parsed = Number(String(amount).replace(/[^\d]/g, ""));
-      devSim(sessionToken, { action: "collect", amount: Number.isInteger(parsed) ? parsed : 0 }, `sim-collect-${state.taskVersion || 0}`).then((result) => {
-        if (result.payload && result.payload.outcome === "simulated") {
-          const ledger = result.payload.ledger || {};
-          apply({ type: "finance-simulated", collected: ledger.collected, earnings: ledger.earnings, remittance: ledger.remittance, receipt: ledger.receipt });
-        } else apply({ type: "api-notice", title: "رفض الخادم", text: "لم تُقبل المحاكاة المالية." });
-      }).catch(() => {});
-      runTransition("pod").catch(() => {});
-      return;
-    }
-    apply({ type: "cod-submit", amount });
+    // Validate locally first (records the actual amount, shows a mismatch), then
+    // on device send the simulated collection and, only after it, the proof.
+    apply({ type: "cod-submit", amount: String(data.get("amount") || "") });
+    if (onDevice() && !state.error) submitCollection(state.codActual).catch(() => {});
   }
   if (event.target.id === "manual-barcode") {
     const code = String(data.get("barcode") || "").trim();
