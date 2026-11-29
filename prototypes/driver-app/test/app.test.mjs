@@ -6,6 +6,7 @@ import { createState } from "../www/src/fixtures.js";
 import { reduce } from "../www/src/reducer.js";
 import { render } from "../www/src/render.js";
 import { nativeAdapters } from "../www/src/adapters.js";
+import { PATTERNS } from "../dev-server/fixtures/build-barcodes.mjs";
 
 const root = new URL("../www/", import.meta.url);
 const source = ["index.html", "app.css", "src/main.js", "src/native.js", "src/dev-api.js", "src/reducer.js", "src/render.js", "src/fixtures.js", "src/adapters.js"]
@@ -56,6 +57,31 @@ test("unknown money and distances stay unlabeled as measurements", () => {
   assert.match(delivery, /غير متاح/);
   assert.match(render({ ...createState("pickup"), screen: "UI-13", location: "override", device: "approved" }), /ليست قراءة جهاز/);
   assert.match(render({ ...createState("pickup"), screen: "UI-13", location: "allowed", position: { lat: 33.3, lng: 44.4 }, device: "approved" }), /قراءة جهاز/);
+});
+
+test("barcode fixture sheet draws complete, decodable Code 128 symbols", () => {
+  const sheet = readFileSync(new URL("../dev-server/fixtures/synthetic-barcodes.html", import.meta.url), "utf8");
+  const symbols = [...sheet.matchAll(/<svg[^>]*viewBox="0 0 (\d+) \d+"[^>]*>(.*?)<\/svg>/g)];
+  const decoded = symbols.map(([, width, body]) => {
+    const bars = [...body.matchAll(/<rect x="(\d+)" y="0" width="(\d+)" height="90"\/>/g)].map(([, x, w]) => [Number(x), Number(w)]);
+    const end = bars.at(-1)[0] + bars.at(-1)[1];
+    assert.ok(bars[0][0] >= 10, "left quiet zone");
+    assert.ok(Number(width) - end >= 10, `right quiet zone inside viewBox (${end} of ${width})`);
+    const widths = [];
+    bars.forEach(([x, w], index) => {
+      widths.push(w);
+      if (index < bars.length - 1) widths.push(bars[index + 1][0] - (x + w));
+    });
+    assert.equal(widths.slice(-7).join(""), PATTERNS[106], "stop pattern");
+    const values = [];
+    for (let index = 0; index < widths.length - 7; index += 6) values.push(PATTERNS.indexOf(widths.slice(index, index + 6).join("")));
+    assert.equal(values[0], 104, "start code B");
+    const data = values.slice(1, -1);
+    const sum = [104, ...data].reduce((total, value, index) => total + value * (index === 0 ? 1 : index), 0);
+    assert.equal(values.at(-1), sum % 103, "checksum");
+    return String.fromCharCode(...data.map((value) => value + 32));
+  });
+  for (const code of ["DM-P-2048", "DM-P-2049", "DM-P-2050"]) assert.ok(decoded.includes(code), code);
 });
 
 test("pickup scenario hides customer and cash-on-delivery", () => {
