@@ -16,5 +16,9 @@
   },
   "devDependencies": {
     "@capacitor/cli": "8.4.2"
+  },
+  "scripts": {
+    "dev-api": "node dev-server/server.mjs",
+    "test": "node --test test/app.test.mjs test/dev-api.test.mjs"
   }
 }

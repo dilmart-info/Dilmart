@@ -56,7 +56,7 @@ const views = {
   home(state) {
     const dark = state.screen === "UI-54";
     const figure = dark ? "8 / 12" : "12 / 18";
-    const left = dark ? "4 مهام متبقية" : "6 مهام متبقية • آخر مزامنة الآن";
+    const left = state.syncHeadline || (dark ? "4 مهام متبقية" : "6 مهام متبقية • آخر مزامنة الآن");
     const specimen = !dark && state.mode !== "pickup" && state.held === 0 && state.delivery !== "confirmed-sim" && !state.receipt;
     const held = dark ? 0 : specimen ? 125000 : state.held;
     const money = state.mode === "pickup"
@@ -166,7 +166,9 @@ const views = {
       <section class="card">${parcels(state)}${button("مسح رمز الطرد", "open-scanner")}${button("تسجيل استلام جزئي", "partial", "secondary")}${button("تأكيد التسليم بين الطرفين", "handover", "secondary")}</section>`);
   },
   scanner(state) {
-    const note = state.scanNote === "ok" ? banner("success", "ممسوح", "تم تسجيل الرمز محلياً", "الحيازة لا تنتقل قبل تأكيد الطرفين.") : "";
+    const note = state.scanNote === "server" ? banner("success", "ممسوح", "أكد خادم التطوير الرمز", "الحيازة لا تنتقل قبل تأكيد الطرفين.")
+      : state.scanNote === "ok" ? banner("success", "ممسوح", "سُجل الرمز داخل المعاينة", "هذا المسار المحلي لا يؤكد خادماً.")
+      : state.scanNote === "pending" ? banner("warning", "بانتظار", "الرمز محفوظ بانتظار الخادم", "لم يُعتمد المسح قبل رد خادم التطوير.") : "";
     const codes = state.parcels.map((item) => `<bdi>${esc(item.id)}</bdi>`).join(" · ");
     return page(state, "مسح رمز الطرد", "رموز تجريبية فقط", `
       ${note}
@@ -372,8 +374,11 @@ function devScreen(state) {
     ${button("السماح بالموقع", "location-allow", "secondary")}
     ${button("تبديل مؤشر الاتصال", "offline-toggle", "secondary")}
     ${button("إنهاء العرض تجريبياً", "expire-offer", "secondary")}
-    ${button("مزامنة محلية للعمليات غير المالية", "local-sync", "secondary")}
+    ${button("مزامنة العمليات المسموحة", "local-sync", "secondary")}
+    ${button("إرسال تسوية يرفضها الخادم", "sync-blocked", "secondary")}
     ${button("إشعار مهمة تجريبي", "notify-task", "secondary")}
+    <ul class="rows">${state.sync.length ? state.sync.map((item) => `<li><bdi>${esc(item.id)}</bdi><span>${esc(item.status)}</span></li>`).join("") : "<li>لا عمليات معلّقة</li>"}</ul>
+    <p class="muted">${esc(state.syncHeadline || "لم تُحمَّل المهام من خادم التطوير")}</p>
     ${button("محاكاة رد الخادم", "server-confirm")}
     ${button("إعادة المعاينة", "reset", "secondary")}
     <p class="muted">الرموز التجريبية: <bdi>DM-P-2048</bdi> <bdi>DM-P-2049</bdi> <bdi>DM-P-2050</bdi></p></section>`);

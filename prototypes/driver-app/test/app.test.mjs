@@ -8,8 +8,9 @@ import { render } from "../www/src/render.js";
 import { nativeAdapters } from "../www/src/adapters.js";
 
 const root = new URL("../www/", import.meta.url);
-const source = ["index.html", "app.css", "src/main.js", "src/native.js", "src/reducer.js", "src/render.js", "src/fixtures.js", "src/adapters.js"]
+const source = ["index.html", "app.css", "src/main.js", "src/native.js", "src/dev-api.js", "src/reducer.js", "src/render.js", "src/fixtures.js", "src/adapters.js"]
   .map((name) => readFileSync(new URL(name, root), "utf8")).join("\n");
+const serverSource = readFileSync(new URL("../dev-server/server.mjs", import.meta.url), "utf8");
 
 function walk(scenario, actions) {
   const seen = new Set();
@@ -163,9 +164,55 @@ test("barcode classification and local sync stay inside the synthetic contract",
 });
 
 test("development source does not call production systems", () => {
-  for (const token of ["supabase", "fetch(", "XMLHttpRequest", "navigator.geolocation", "ztplxqlthuqkuktbznbo", "yssjhxeybitiycdviyrc", "zlmdwhuphuxppxznsgso", "maps.google", "fcm.googleapis"]) {
+  for (const token of ["supabase", "XMLHttpRequest", "navigator.geolocation", "ztplxqlthuqkuktbznbo", "yssjhxeybitiycdviyrc", "zlmdwhuphuxppxznsgso", "maps.google", "fcm.googleapis"]) {
     assert.equal(source.toLowerCase().includes(token.toLowerCase()), false, token);
+    assert.equal(serverSource.toLowerCase().includes(token.toLowerCase()), false, token);
   }
+  assert.equal(source.split("fetch(").length - 1, 1);
+  assert.match(source, /const ORIGIN = "http:\/\/127\.0\.0\.1:8787"/);
+  assert.equal(serverSource.includes("8787"), true);
+  assert.equal(serverSource.includes("/driver/v2"), false);
   assert.equal(nativeAdapters.commands.send().delivered, false);
   assert.equal(nativeAdapters.maps.open().opened, false);
+});
+
+test("a held scan stays unconfirmed until the development server accepts it", () => {
+  const base = { ...createState("pickup"), shift: "active", screen: "UI-20" };
+  const held = reduce(base, { type: "scan-code", code: "DM-P-2048", hold: true });
+  assert.equal(held.parcels.find((item) => item.id === "DM-P-2048").status, "expected");
+  assert.equal(held.scanNote, "pending");
+  assert.equal(held.sync.at(-1).status, "pending");
+  const rejected = reduce(held, { type: "sync-result", results: [{ id: "scan-DM-P-2048", outcome: "rejected", code: "duplicate", parcelId: "DM-P-2048" }] });
+  assert.equal(rejected.parcels.find((item) => item.id === "DM-P-2048").status, "expected");
+  assert.equal(rejected.scanNote, "duplicate");
+  assert.equal(rejected.held, base.held);
+  const confirmed = reduce(held, { type: "sync-result", results: [{ id: "scan-DM-P-2048", outcome: "confirmed", parcelId: "DM-P-2048", version: 2 }] });
+  assert.equal(confirmed.parcels.find((item) => item.id === "DM-P-2048").status, "scanned");
+  assert.equal(confirmed.taskVersion, 2);
+  assert.equal(confirmed.sync.find((item) => item.id === "scan-DM-P-2048").status, "confirmed");
+  assert.equal(confirmed.scanNote, "server");
+});
+
+test("pickup task loading discards customer and cash fields", () => {
+  const loaded = reduce(createState("pickup"), {
+    type: "tasks-loaded",
+    task: {
+      id: "DM-TASK-2048",
+      version: 3,
+      merchant: "متجر الأفق",
+      parcels: [{ id: "DM-P-2048", label: "طرد", status: "expected" }],
+      customer: { name: "تسريب", phone: "07700000000" },
+      codAmount: 15000,
+    },
+  });
+  assert.equal(loaded.customer, null);
+  assert.equal(loaded.codExpected, null);
+  assert.equal(loaded.taskVersion, 3);
+  const blocked = reduce({ ...createState("cash"), pendingRemit: 1000, held: 1000 }, {
+    type: "sync-result",
+    results: [{ id: "remit-demo", outcome: "rejected", code: "blocked" }],
+  });
+  assert.equal(blocked.held, 1000);
+  assert.equal(blocked.pendingRemit, 1000);
+  assert.equal(blocked.dialog.title, "لا تُحسم العهدة محلياً");
 });

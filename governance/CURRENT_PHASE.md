@@ -61,6 +61,24 @@ Dependencies are added only inside `prototypes/driver-app`: `@capacitor-mlkit/ba
 
 This authorization does not close G0, ED-01, D09, or UX-09. It does not authorize production backend integration, production authentication, real financial transactions, hosted database access, remote migrations, store publishing, or deployment. H1–H8 and V2-01 remain unauthorized.
 
+## DRIVER-03 local development task API exception — 2026-11-29
+
+The owner authorized one further isolated increment: a development-only task API for `com.dilmart.driver.dev` on `prototype/driver-ui-01-foundation`.
+
+The service is an in-memory Node process bound to `127.0.0.1` only. The Samsung development phone reaches it through USB `adb reverse` to that loopback port. It uses synthetic fixtures. It is not a hosted database, not a Supabase project, and not the proposed `/driver/v2` production contract. Its DTOs are provisional and development-only.
+
+Allowed:
+
+- Synthetic session, role, capabilities, shift, task list, task detail, offer status, allowed task updates, and authoritative sync responses.
+- Development error, timeout, duplicate, and stale-version responses.
+- The Driver app may call only `http://127.0.0.1:8787`. Mock mode remains for browser UI demonstration.
+- Pickup-role responses omit customer address, contact, and COD. The server enforces that omission.
+- Offline queue and restart recovery for allowed non-financial operations. Remittance, COD settlement, and custody finalization stay rejected.
+- Cleartext is permitted only for that loopback address in the debug application.
+- A synthetic barcode fixture for camera checks. No background location and no push credentials.
+
+This authorization does not close G0, ED-01, D09, or UX-09. It does not authorize production Driver implementation, production authentication, production API integration, hosted database access, remote provisioning, migrations, store publishing, or deployment. H1–H8 and V2-01 remain unauthorized.
+
 ---
 
 ## Preceding Governance / Merged Phases

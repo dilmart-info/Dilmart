@@ -81,6 +81,10 @@ export function reduce(state, action) {
       return go({ ...state, location: "stale" }, "UI-52");
     case "help":
       return dialog(state, "مساعدة المعاينة", "لا تُجرى مكالمة ولا يُفتح تطبيق خارجي.");
+    case "api-notice":
+      return dialog(state, action.title || "خادم التطوير", action.text || "لم يكتمل الطلب.");
+    case "api-loading":
+      return { ...state, syncHeadline: action.text || "جارٍ الاتصال بخادم التطوير" };
     case "fake-settings":
       return dialog(state, "إعدادات الموقع", "لم تُفتح إعدادات الجهاز. هذه معاينة محلية.");
     case "go-off-shift":
@@ -92,8 +96,10 @@ export function reduce(state, action) {
       return go(state, "UI-13");
     case "confirm-shift":
       if (state.location !== "allowed" || state.device !== "approved") return state;
-      return go({ ...state, shift: "active" }, state.theme === "dark" ? "UI-54" : "UI-01", {
-        dialog: { title: "بدء الوردية داخل المعاينة", text: "تم تسجيل الحالة محلياً فقط. لا يوجد تتبع على خادم." },
+      return go({ ...state, shift: "active", shiftVersion: action.shiftVersion || state.shiftVersion }, state.theme === "dark" ? "UI-54" : "UI-01", {
+        dialog: action.server
+          ? { title: "بدأت الوردية", text: "أكد خادم التطوير المحلي بدء الوردية. لا يوجد خادم إنتاج." }
+          : { title: "بدء الوردية داخل المعاينة", text: "تم تسجيل الحالة محلياً فقط. لا يوجد تتبع على خادم." },
       });
     case "open-offer":
       if (state.offline) return dialog(state, "العرض يحتاج اتصالاً", "قبول العرض غير متاح أثناء مؤشر انقطاع المعاينة.");
@@ -125,6 +131,11 @@ export function reduce(state, action) {
       if (!code || !known) return go({ ...state, scanNote: "invalid" }, "UI-21");
       const already = state.parcels.some((item) => item.id === code && item.status === "scanned") || action.stored === "duplicate";
       if (already) return go({ ...state, scanNote: "duplicate" }, "UI-21");
+      if (action.hold) {
+        const id = `scan-${code}`;
+        const sync = state.sync.some((item) => item.id === id) ? state.sync : state.sync.concat({ id, label: `مسح ${code}`, status: "pending", kind: "scan", parcelId: code, taskId: state.taskId || "DM-TASK-2048" });
+        return { ...state, camera: "allowed", scanNote: "pending", error: "", sync };
+      }
       return {
         ...state,
         camera: "allowed",
@@ -132,6 +143,44 @@ export function reduce(state, action) {
         error: "",
         parcels: state.parcels.map((item) => (item.id === code ? { ...item, status: "scanned" } : item)),
       };
+    }
+    case "tasks-loaded": {
+      const task = action.task;
+      if (!task || !Array.isArray(task.parcels)) return { ...state, syncHeadline: "تعذر تحميل المهام من خادم التطوير" };
+      const pickup = state.mode === "pickup";
+      return {
+        ...state,
+        taskId: task.id,
+        taskVersion: task.version || state.taskVersion,
+        merchant: task.merchant || state.merchant,
+        area: task.area || state.area,
+        parcels: task.parcels.map((item) => ({ ...item })),
+        customer: pickup ? null : task.customer || null,
+        codExpected: pickup ? null : task.codAmount ?? state.codExpected,
+        syncHeadline: "آخر مزامنة: مؤكدة من خادم التطوير",
+      };
+    }
+    case "sync-result": {
+      const results = Array.isArray(action.results) ? action.results : [];
+      let parcels = state.parcels.map((item) => ({ ...item }));
+      let taskVersion = state.taskVersion || 1;
+      const sync = state.sync.map((item) => {
+        const result = results.find((row) => row.id === item.id);
+        if (!result) return item;
+        if (result.outcome === "confirmed" || result.outcome === "replayed") {
+          if (result.parcelId) parcels = parcels.map((parcelRow) => (parcelRow.id === result.parcelId ? { ...parcelRow, status: "scanned" } : parcelRow));
+          if (result.version) taskVersion = result.version;
+          return { ...item, status: "confirmed" };
+        }
+        return { ...item, status: "rejected" };
+      });
+      const rejected = results.find((row) => row.outcome === "rejected");
+      const next = { ...state, parcels, taskVersion, sync, syncHeadline: rejected ? "رفض خادم التطوير" : "آخر مزامنة: مؤكدة من خادم التطوير" };
+      if (!rejected) return { ...next, scanNote: results.length ? "server" : state.scanNote };
+      if (rejected.code === "duplicate") return go({ ...next, scanNote: "duplicate" }, "UI-21");
+      if (rejected.code === "blocked") return dialog(next, "لا تُحسم العهدة محلياً", "رفض خادم التطوير التسوية المالية وحيازة العهدة.");
+      if (rejected.code === "stale") return dialog(next, "المهمة لم تعد حديثة", "أعِد التحميل قبل إعادة الإرسال. لم يُعتمد الطلب.");
+      return dialog(go({ ...next, scanNote: "invalid" }, "UI-21"), "رفض الخادم", "لم يُعتمد الطلب على خادم التطوير.");
     }
     case "local-sync":
       if (state.awaiting === "remit" || state.awaiting === "delivery" || state.pendingRemit > 0) {

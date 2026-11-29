@@ -57,6 +57,10 @@ export function snapshot(state) {
     nav: state.nav,
     position: state.position || null,
     scanNote: state.scanNote || "",
+    taskId: state.taskId || "DM-TASK-2048",
+    taskVersion: state.taskVersion || 1,
+    shiftVersion: state.shiftVersion || 0,
+    syncHeadline: state.syncHeadline || "",
   };
 }
 
@@ -78,6 +82,19 @@ export async function clearStore() {
   const store = plugin("DriverDev");
   if (!store) return;
   await store.clearDev();
+}
+
+export async function readSecret(name) {
+  const secure = plugin("SecureStorage");
+  if (!secure) return null;
+  const existing = await secure.internalGetItem({ prefixedKey: name });
+  return existing && existing.data ? existing.data : null;
+}
+
+export async function writeSecret(name, value) {
+  const secure = plugin("SecureStorage");
+  if (!secure) return;
+  await secure.internalSetItem({ prefixedKey: name, data: value });
 }
 
 export async function rememberActor(actor) {

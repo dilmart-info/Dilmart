@@ -166,5 +166,9 @@ export function createState(scenarioId = "pickup") {
     clock: "09:41",
     position: null,
     scanNote: "",
+    taskId: "DM-TASK-2048",
+    taskVersion: 1,
+    shiftVersion: 0,
+    syncHeadline: "",
   };
 }
