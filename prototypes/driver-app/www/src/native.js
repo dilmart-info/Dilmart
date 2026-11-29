@@ -121,19 +121,23 @@ export function scanBarcode() {
     return new Promise((resolve) => {
       let settled = false;
       const cancel = document.createElement("button");
+      // Each scan owns exactly one listener and removes it when it settles,
+      // so listeners do not accumulate across scan sessions.
+      const listening = scanner.addListener("barcodeScanned", (event) => {
+        const row = event && event.barcode;
+        const code = row ? String(row.rawValue || row.displayValue || "") : "";
+        finish(code ? { code, reason: "ok" } : { code: "", reason: "canceled" });
+      });
       const finish = (result) => {
         if (settled) return;
         settled = true;
         cancel.remove();
         document.documentElement.classList.remove("barcode-scanner-active");
         document.body.classList.remove("barcode-scanner-active");
+        listening.then((handle) => handle && handle.remove()).catch(() => {});
         scanner.stopScan().catch(() => {}).then(() => resolve(result));
       };
-      scanner.addListener("barcodeScanned", (event) => {
-        const row = event && event.barcode;
-        const code = row ? String(row.rawValue || row.displayValue || "") : "";
-        finish(code ? { code, reason: "ok" } : { code: "", reason: "canceled" });
-      }).catch(() => finish({ code: "", reason: "unavailable" }));
+      listening.catch(() => finish({ code: "", reason: "unavailable" }));
       cancel.type = "button";
       cancel.className = "scan-cancel";
       cancel.textContent = "إلغاء المسح";

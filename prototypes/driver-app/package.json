@@ -19,6 +19,6 @@
   },
   "scripts": {
     "dev-api": "node dev-server/server.mjs",
-    "test": "node --test test/app.test.mjs test/dev-api.test.mjs"
+    "test": "node --test test/app.test.mjs test/dev-api.test.mjs test/native.test.mjs"
   }
 }
