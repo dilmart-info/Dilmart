@@ -48,14 +48,20 @@ development API (`dilmart-driver-dev-api/1`) was not replaced by a production AP
 | 718fe2a | The fixture amount `22,000` was shown before the server released it, and `iqd(null)` printed `0`. The return handover was a dead end. | Only amounts released by the server are shown. The return handover finishes through `confirmServer`. |
 | 754c7ee | The owner asked for fixed bottom navigation. Dark mode was unreadable. | A fixed icon tab bar sits outside page content, respects the safe area, and hides only while the keyboard is open (detected from viewport height). Dark-mode colors are applied on `.app`. |
 | 8a2b1a7 | Duplicate-scan detection was global on the device. A parcel scanned in an earlier task or on an earlier server was rejected forever. | Scans are recorded per task (`task_scans`, primary key `(task_id, barcode)`). |
+| e4ff745 | Follow-up to the observations in section 6. An empty manual barcode showed "not in task". | The app asks for a code (`scanNote: "empty"`), stays on the scan screen, and sends nothing. |
+| e4ff745 | Testers did not know the counterparty on awaiting screens is simulated. | Awaiting screens (offer, pickup, hub in/out, remit, return) show a development hint pointing to أدوات التطوير → محاكاة رد الخادم. |
+| e4ff745 | The debug build wrote decoded barcode payloads to logcat through the Capacitor bridge. | `loggingBehavior: "none"` in `capacitor.config.json`. |
+| e4ff745 | The on-device COD re-test found that a mismatched amount (12,000 entered, 15,000 expected) still sent the collection and proof and closed the delivery. The dev server also took the expected amount from the client, so it recorded no discrepancy. | The collection is sent only when the amount matches (`collectionReady`). The mismatch screen offers تعديل المبلغ or تعذر التسليم. The server takes the expected amount from the assigned task and records the discrepancy. |
+| e4ff745 | After the server confirmed the delivery OTP, a restart or back navigation showed the OTP screen again, and the server rejected the repeat. The driver was stuck. | Phase `otp` resumes at the amount screen (UI-31). A loaded `otp` phase moves an open OTP screen forward. |
 
-## 2. Files changed (19, isolated to the driver app and governance)
+## 2. Files changed (20, isolated to the driver app and governance)
 
 ```
 governance/CLOSURE_REPORT_DRIVER-05.md
 governance/CURRENT_PHASE.md
 prototypes/driver-app/README.md
 prototypes/driver-app/android/app/build.gradle
+prototypes/driver-app/capacitor.config.json
 prototypes/driver-app/android/app/src/main/java/com/dilmart/driver/dev/DriverDevPlugin.java
 prototypes/driver-app/dev-server/fixtures/build-barcodes.mjs
 prototypes/driver-app/dev-server/fixtures/synthetic-barcodes.html
@@ -81,7 +87,7 @@ dirty `D:\DilMart` worktree was left untouched.
 
 | Command | Result | Exit |
 |---|---|---|
-| `npm test` (`node --test test/app.test.mjs test/dev-api.test.mjs test/native.test.mjs`) | 27 pass / 0 fail | 0 |
+| `npm test` (`node --test test/app.test.mjs test/dev-api.test.mjs test/native.test.mjs`) | 32 pass / 0 fail | 0 |
 
 New regression tests cover:
 - the barcode sheet decoding
@@ -97,18 +103,23 @@ New regression tests cover:
 - return handover
 - the tab bar
 - server-side custody blocking shift close
+- the empty manual barcode
+- the awaiting-screen simulation hint
+- disabled bridge logging
+- COD mismatch not sent, and the server-side expected amount and discrepancy
+- no repeat OTP after the server confirmed it
 
 ## 4. APK
 
 | Field | Value |
 |---|---|
 | Path | `prototypes/driver-app/android/app/build/outputs/apk/debug/app-debug.apk` |
-| Size | 35,751,899 bytes |
-| SHA-256 | `c6d591835583dc52246aa820a00ed199da56f1f527ed0de7221bfae57535f661` |
+| Size | 35,752,255 bytes |
+| SHA-256 | `a8dc4e6ce04efe592d7037a7fe231822852fad797dd9b6329d419c48552f0a8b` |
 | versionName / versionCode | 1.4 / 5 (confirmed installed on device) |
 | applicationId | `com.dilmart.driver.dev` |
 | Build | JDK 21.0.11, Gradle 8.14.3, `cap sync android`, `:app:assembleDebug` |
-| Source | Built at 13:33 from the working tree that was committed unchanged as 8a2b1a7 |
+| Source | Built at 17:49 from the working tree that was committed unchanged as e4ff745 |
 
 The APK is a build artifact and is not committed. It was installed with `install -r`, which
 keeps app data. No other application was uninstalled.
@@ -138,21 +149,29 @@ keeps app data. No other application was uninstalled.
 | Workflow G: notification → tap → opens current task | PASS | Notification posted (id 2048, channel `driver-dev`, importance 4). Tapping it opened MainActivity on the current task's manifest (UI-03 "استلام الطرود", DM-P-2048 shown as scanned) and the notification auto-cancelled. The owner's first attempt did not register a tap (the notification was still posted), so the shade was opened and the tap was performed over adb on the same device. |
 | Workflow H: barcode suite | PASS | See the barcode rows above. |
 | Fixed tab bar (light, dark, keyboard open) | PASS | Screenshots tab-01..08. |
+| Empty manual barcode (e4ff745) | PASS | Stayed on the scan screen with "أدخل رمز الطرد". Nothing was recorded. |
+| Awaiting-screen hint (e4ff745) | PASS | Shown on "جاري تأكيد التكليف" after accepting DM-OFFER-3101. |
+| No barcode payload in logcat (e4ff745) | PASS | After a manual DM-P-2049 entry, the only logcat line containing it was adbd echoing the test's own `input text` command. No Capacitor bridge lines were logged. |
+| COD re-test on a fresh delivery task (e4ff745) | PASS | The development state was reseeded first; the previous synthetic state was backed up outside the repo. Empty amount: validation error, nothing sent. 12,000: mismatch screen, server ledger empty, task still at `otp`. Corrected to 15,000: server ledger expected 15,000, collected 15,000, discrepancy 0; task at `pod`; "تم التسليم" shown. |
+| Resume after a confirmed OTP (e4ff745) | PASS | After a force-stop and relaunch, the app opened on the amount screen, not the OTP screen. |
 
-## 6. Observations (not fixed, recorded)
+## 6. Observations
 
-- Awaiting screens do not hint that the counterparty is simulated through أدوات التطوير →
-  محاكاة رد الخادم. Owner testers needed guidance.
-- An empty manual barcode entry shows "not in task" instead of "enter a code".
-- The debug build writes decoded barcode payloads to logcat through the Capacitor bridge. A
-  production build must disable verbose bridge logging. During testing the camera also decoded
-  an unrelated Wi‑Fi QR code. Its content is not reproduced here.
+Fixed in e4ff745 and verified on the device (see sections 1.2 and 5):
+- the awaiting-screen simulation hint
+- the empty manual barcode message
+- debug bridge logging of decoded payloads
+- the on-device COD re-test, which found and fixed two further defects
+
+Still open:
 - The app does not sync while in the background. It syncs when it returns to the foreground.
   This is expected, because background work is out of scope.
-- The COD fix (commit a2a0c95) is covered by unit tests. It was not re-run on the device with a
-  fresh delivery task after the fix.
 - The launcher icon and splash are still the Capacitor template. No approved DilMart Driver
   asset exists, and no logo was invented.
+- A COD discrepancy can be corrected or the delivery failed. Submitting a delivery *with* a
+  discrepancy for review is not implemented. That is a product decision outside this phase.
+- The device-approval wait (UI-09) has no hint. It is approved through أدوات التطوير →
+  اعتماد الجهاز, not through محاكاة رد الخادم.
 
 ## 7. Integration readiness
 
@@ -179,8 +198,8 @@ keeps app data. No other application was uninstalled.
 
 - Low. Changes are confined to the synthetic development app. Real `remit`, `cod`, `custody`
   and `delivered` commands stay rejected, and only the simulation ledger is exercised.
-- Debug bridge logging exposes decoded payloads in logcat. This is acceptable for a
-  development build only.
+- Bridge logging is off. Native `DriverDev` logs only cipher and integrity status, with no
+  payloads.
 
 ## 10. Explicit production blockers (unchanged)
 
