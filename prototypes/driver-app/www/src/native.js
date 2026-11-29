@@ -63,6 +63,7 @@ export function snapshot(state) {
     taskVersion: state.taskVersion || 1,
     shiftVersion: state.shiftVersion || 0,
     syncHeadline: state.syncHeadline || "",
+    phase: state.phase || "",
     actor: state.actor || "",
     financeKnown: state.financeKnown === true,
   };

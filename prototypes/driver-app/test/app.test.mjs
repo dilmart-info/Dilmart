@@ -59,6 +59,21 @@ test("unknown money and distances stay unlabeled as measurements", () => {
   assert.match(render({ ...createState("pickup"), screen: "UI-13", location: "allowed", position: { lat: 33.3, lng: 44.4 }, device: "approved" }), /قراءة جهاز/);
 });
 
+test("opening an already assigned task goes to its current stage, not a new offer", () => {
+  const assigned = { ...createState("pickup"), shift: "active", screen: "UI-01", offer: "confirmed", taskId: "DM-TASK-2048" };
+  assert.equal(reduce({ ...assigned, stage: "pickup" }, { type: "open-offer" }).screen, "UI-19");
+  assert.equal(reduce({ ...assigned, stage: "hub" }, { type: "open-offer" }).screen, "UI-23");
+  assert.equal(reduce({ ...assigned, stage: "delivery" }, { type: "open-offer" }).screen, "UI-28");
+  assert.equal(reduce({ ...assigned, stage: "return" }, { type: "open-offer" }).screen, "UI-39");
+  assert.equal(reduce({ ...assigned, offer: "open" }, { type: "open-offer" }).screen, "UI-02");
+  assert.equal(reduce({ ...assigned, stage: "done" }, { type: "open-offer" }).screen, "UI-02");
+  const loaded = (phase) => reduce(assigned, { type: "tasks-loaded", task: { id: "DM-TASK-2048", version: 4, stage: "pickup", phase, parcels: [] } });
+  assert.equal(reduce(loaded("merchant"), { type: "open-offer" }).screen, "UI-03", "already arrived resumes at the manifest");
+  assert.equal(reduce(loaded("pickup-complete"), { type: "open-offer" }).screen, "UI-23");
+  assert.equal(reduce(loaded("hub"), { type: "open-offer" }).screen, "UI-24");
+  assert.equal(reduce(loaded("closed"), { type: "open-offer" }).screen, "UI-02");
+});
+
 test("a restored session never presents an old coordinate as a device reading", () => {
   const live = reduce({ ...createState("pickup"), screen: "UI-51" }, { type: "position", position: { lat: 33.3, lng: 44.4, accuracy: 20 } });
   assert.match(render(live), /قراءة جهاز/);

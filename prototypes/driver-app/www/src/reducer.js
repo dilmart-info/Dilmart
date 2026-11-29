@@ -5,6 +5,21 @@ function go(state, screen, extra = {}) {
   return { ...state, ...extra, error: "", history: state.history.concat(state.screen), screen };
 }
 
+// Where an assigned task resumes. The server-confirmed phase wins; the local
+// stage is only a fallback when no phase has been received yet.
+const ACTIVE_STAGE = { pickup: "UI-19", hub: "UI-23", delivery: "UI-28", return: "UI-39" };
+const PHASE_SCREEN = {
+  merchant: "UI-03", partial: "UI-03", "pickup-complete": "UI-23", hub: "UI-24",
+  "hub-inbound": "UI-25", "hub-confirmed": "UI-25", arrived: "UI-29", pod: "UI-33",
+  failed: "UI-38", return: "UI-39", closed: null, "return-closed": null,
+};
+
+function resumeScreen(state) {
+  if (state.offer !== "confirmed" || !state.taskId) return null;
+  if (state.phase && state.phase in PHASE_SCREEN) return PHASE_SCREEN[state.phase];
+  return ACTIVE_STAGE[state.stage] || null;
+}
+
 function home(state) {
   if (state.shift !== "active") return "UI-12";
   return state.theme === "dark" ? "UI-54" : "UI-01";
@@ -129,9 +144,14 @@ export function reduce(state, action) {
     case "close-task":
       if (!action.server) return dialog(state, "بانتظار الخادم", "إغلاق المهمة ينتظر تأكيد خادم التطوير.");
       return go({ ...state, stage: "done" }, home(state));
-    case "open-offer":
+    case "open-offer": {
+      // A task the server already assigned resumes at its current stage instead of
+      // re-showing the acceptance offer.
+      const resume = resumeScreen(state);
+      if (resume) return go(state, resume);
       if (state.offline) return dialog(state, "العرض يحتاج اتصالاً", "قبول العرض غير متاح أثناء مؤشر انقطاع المعاينة.");
       return go(state, "UI-02");
+    }
     case "accept-offer":
       if (state.offline) return state;
       return go({ ...state, offer: "pending", awaiting: "offer", offerVersion: action.version || state.offerVersion }, "UI-15");
@@ -192,6 +212,7 @@ export function reduce(state, action) {
         merchant: task.merchant || state.merchant,
         area: task.area || state.area,
         stage: task.stage || state.stage,
+        phase: task.phase || state.phase || "",
         parcels: task.parcels.map((item) => ({ ...item })),
         customer: pickup ? null : task.customer || null,
         codExpected: pickup ? null : task.codAmount ?? state.codExpected,
