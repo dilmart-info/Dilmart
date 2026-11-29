@@ -60,6 +60,31 @@ test("unknown money and distances stay unlabeled as measurements", () => {
   assert.match(render({ ...createState("pickup"), screen: "UI-13", location: "allowed", position: { lat: 33.3, lng: 44.4 }, device: "approved" }), /قراءة جهاز/);
 });
 
+test("a server-confirmed return handover does not wait for another confirmation", () => {
+  const atReturn = { ...createState("hybrid"), shift: "active", screen: "UI-39", returnTask: { id: "R", merchant: "m", parcel: "p" } };
+  const local = reduce(atReturn, { type: "return-handover" });
+  assert.equal(local.screen, "UI-40");
+  assert.equal(local.awaiting, "return");
+  const confirmed = reduce(atReturn, { type: "return-handover", server: true });
+  assert.equal(confirmed.awaiting, null);
+  assert.notEqual(confirmed.screen, "UI-40");
+  assert.equal(confirmed.returnTask.status, "handed-sim");
+});
+
+test("a server-loaded task shows only the amount the server released", () => {
+  const hybrid = { ...createState("hybrid"), shift: "active", offer: "confirmed" };
+  const withheld = reduce(hybrid, { type: "tasks-loaded", task: { id: "DM-TASK-4101", version: 6, stage: "pickup", phase: "hub-confirmed", parcels: [] } });
+  const outbound = render({ ...withheld, screen: "UI-26" });
+  assert.equal(outbound.includes("22,000"), false, "no fixture amount before the server releases it");
+  assert.match(outbound, /غير متاح/);
+  const released = reduce(withheld, { type: "tasks-loaded", task: { id: "DM-TASK-4101", version: 7, stage: "delivery", phase: "assigned", parcels: [], codAmount: 22000, customer: { name: "x", area: "y" } } });
+  assert.match(render({ ...released, screen: "UI-26" }), /22,000/);
+  const unknown = { ...createState("delivery"), shift: "active", codExpected: null, codActual: null, customer: { name: "x", area: "y", phone: "z" } };
+  for (const screen of ["UI-04", "UI-28", "UI-31", "UI-32"]) {
+    assert.equal(render({ ...unknown, screen }).includes("<bdi>0</bdi> د.ع"), false, `${screen} shows an unknown amount as zero`);
+  }
+});
+
 test("simulated remittance follows the server ledger and needs a server receipt", () => {
   const held = reduce({ ...createState("delivery"), shift: "active", screen: "UI-34" }, { type: "finance-simulated", collected: 15000, earnings: 1500, remittance: "none", receipt: null });
   assert.equal(held.held, 15000);
@@ -132,6 +157,8 @@ test("opening an already assigned task goes to its current stage, not a new offe
   assert.equal(reduce(loaded("merchant"), { type: "open-offer" }).screen, "UI-03", "already arrived resumes at the manifest");
   assert.equal(reduce(loaded("pickup-complete"), { type: "open-offer" }).screen, "UI-23");
   assert.equal(reduce(loaded("hub"), { type: "open-offer" }).screen, "UI-24");
+  assert.equal(reduce(loaded("hub-inbound"), { type: "open-offer" }).screen, "UI-25");
+  assert.equal(reduce(loaded("hub-confirmed"), { type: "open-offer" }).screen, "UI-26", "hub already acknowledged");
   assert.equal(reduce(loaded("closed"), { type: "open-offer" }).screen, "UI-02");
 });
 

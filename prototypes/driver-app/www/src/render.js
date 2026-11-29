@@ -243,7 +243,7 @@ const views = {
     const hidden = state.mode === "pickup";
     return page(state, "استلام الشحنات للتوزيع", hidden ? "غير متاح لدور الجمع" : "بيان صادر تجريبي", hidden
       ? `<section class="card"><p>مندوب الجمع لا يستلم شحنات توزيع ولا يرى مبلغ التحصيل.</p>${button("إغلاق المهمة التجريبية", "close-task", "secondary")}</section>`
-      : `<section class="card"><p>المبلغ المتوقع يظهر كبيان فقط: ${iqd(state.sealedCod ?? state.codExpected)}</p>${button("مراجعة الاستلام", "outbound-review")}</section>`);
+      : `<section class="card"><p>المبلغ المتوقع يظهر كبيان فقط: ${shownMoney((state.sealedCod ?? state.codExpected) != null, state.sealedCod ?? state.codExpected)}</p>${button("مراجعة الاستلام", "outbound-review")}</section>`);
   },
   "outbound-review"(state) {
     return page(state, "مراجعة استلام الشحنات", "إقرار مزدوج داخل المعاينة", `
@@ -255,7 +255,7 @@ const views = {
       return page(state, "مسار التوزيع", "البيانات غير متاحة", `<section class="card"><p>عنوان الزبون وهاتفه ومبلغ التحصيل مخفية قبل إقرار استلام التوزيع، ومخفية نهائياً عن دور الجمع.</p></section>`);
     }
     return page(state, "مسار التوزيع", esc(state.customer.area), `
-      <section class="card"><h2>${esc(state.customer.name)}</h2><p class="muted">الهاتف <bdi>${esc(state.customer.phone)}</bdi></p><p>المبلغ المتوقع: ${iqd(state.codExpected)}</p>${button("الملاحة إلى المحطة", "navigate")}${button("وصلت إلى الوجهة", "customer-arrive", "secondary")}</section>`);
+      <section class="card"><h2>${esc(state.customer.name)}</h2><p class="muted">الهاتف <bdi>${esc(state.customer.phone)}</bdi></p><p>المبلغ المتوقع: ${shownMoney(state.codExpected != null, state.codExpected)}</p>${button("الملاحة إلى المحطة", "navigate")}${button("وصلت إلى الوجهة", "customer-arrive", "secondary")}</section>`);
   },
   customer(state) {
     return page(state, "الوصول إلى وجهة التسليم", esc(state.customer?.name || ""), `
@@ -263,7 +263,7 @@ const views = {
   },
   delivery(state) {
     return page(state, "تسليم الشحنة", esc(state.customer?.name || "بدون زبون"), `
-      <section class="card">${parcels(state)}<p>المبلغ المتوقع: ${iqd(state.codExpected)}</p>${button("التحقق من التسليم", "open-otp")}${button("تعذر التسليم", "fail-delivery", "secondary")}</section>`);
+      <section class="card">${parcels(state)}<p>المبلغ المتوقع: ${shownMoney(state.codExpected != null, state.codExpected)}</p>${button("التحقق من التسليم", "open-otp")}${button("تعذر التسليم", "fail-delivery", "secondary")}</section>`);
   },
   otp() {
     return page(arguments[0], "التحقق من التسليم", "رمز يملكه الخادم في المنتج", `
@@ -272,12 +272,12 @@ const views = {
   cod(state) {
     return page(state, "تسجيل المبلغ المستلم", "المبلغ الفعلي دليل، والمتوقع ثابت", `
       ${state.awaiting === "delivery" ? banner("warning", "بانتظار", "المبلغ مسجّل محلياً", "لن يُعد التحصيل مؤكداً قبل رد الخادم التجريبي.") : ""}
-      <form id="cod" class="card stack"><p>المتوقع: ${iqd(state.codExpected)}</p><label>المبلغ المستلم<input name="amount" inputmode="numeric" value="${state.codActual ?? ""}"></label><button class="primary" type="submit">تسجيل المبلغ</button></form>`);
+      <form id="cod" class="card stack"><p>المتوقع: ${shownMoney(state.codExpected != null, state.codExpected)}</p><label>المبلغ المستلم<input name="amount" inputmode="numeric" value="${state.codActual ?? ""}"></label><button class="primary" type="submit">تسجيل المبلغ</button></form>`);
   },
   "cod-diff"(state) {
     return page(state, "فرق في مبلغ التحصيل", "يُحفظ المبلغ الفعلي كما أُدخل", `
       ${banner("warning", "فرق", "المبلغ لا يطابق المتوقع", "لا يُحصّل المبلغ مرة ثانية من هذه الشاشة.")}
-      <section class="card"><p>المستلم ${iqd(state.codActual)} والمتوقع ${iqd(state.codExpected)}.</p></section>`);
+      <section class="card"><p>المستلم ${shownMoney(state.codActual != null, state.codActual)} والمتوقع ${shownMoney(state.codExpected != null, state.codExpected)}.</p></section>`);
   },
   delivered(state) {
     return page(state, "تم التسليم", "نتيجة تجريبية غير معتمدة محاسبياً", `

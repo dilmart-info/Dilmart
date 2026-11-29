@@ -10,7 +10,7 @@ function go(state, screen, extra = {}) {
 const ACTIVE_STAGE = { pickup: "UI-19", hub: "UI-23", delivery: "UI-28", return: "UI-39" };
 const PHASE_SCREEN = {
   merchant: "UI-03", partial: "UI-03", "pickup-complete": "UI-23", hub: "UI-24",
-  "hub-inbound": "UI-25", "hub-confirmed": "UI-25", arrived: "UI-29", pod: "UI-33",
+  "hub-inbound": "UI-25", "hub-confirmed": "UI-26", arrived: "UI-29", pod: "UI-33",
   failed: "UI-38", return: "UI-39", closed: null, "return-closed": null,
 };
 
@@ -224,7 +224,9 @@ export function reduce(state, action) {
         phase: task.phase || state.phase || "",
         parcels: task.parcels.map((item) => ({ ...item })),
         customer: pickup ? null : task.customer || null,
-        codExpected: pickup ? null : task.codAmount ?? state.codExpected,
+        // A server task carries only server-released amounts; fixtures never fill in.
+        codExpected: pickup ? null : task.codAmount ?? null,
+        sealedCod: pickup ? null : task.codAmount ?? null,
         syncHeadline: "آخر مزامنة: مؤكدة من خادم التطوير",
       };
     }
@@ -305,8 +307,11 @@ export function reduce(state, action) {
       return go({ ...state, delivery: "failed" }, "UI-38");
     case "return-task":
       return go({ ...state, stage: "return" }, "UI-39");
-    case "return-handover":
-      return go({ ...state, awaiting: "return" }, "UI-40");
+    case "return-handover": {
+      const handed = go({ ...state, awaiting: "return" }, "UI-40");
+      // On device the transition is already server-confirmed; nothing is left to await.
+      return action.server ? confirmServer(handed) : handed;
+    }
     case "damaged":
       return go(state, "UI-47");
     case "safety":
