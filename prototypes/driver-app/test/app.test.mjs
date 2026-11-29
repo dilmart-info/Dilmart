@@ -405,3 +405,50 @@ test("pickup task loading discards customer and cash fields", () => {
   assert.equal(delivery.mode, "delivery");
   assert.equal(delivery.offerId, "DM-OFFER-3101");
 });
+
+test("an empty manual barcode asks for a code instead of reporting it as not in the task", () => {
+  const base = { ...createState("pickup"), shift: "active", screen: "UI-20" };
+  const empty = reduce(base, { type: "scan-code", code: "   " });
+  assert.equal(empty.screen, "UI-20");
+  assert.equal(empty.scanNote, "empty");
+  assert.match(render(empty), /أدخل رمز الطرد/);
+  assert.doesNotMatch(render(empty), /غير موجود في المهمة/);
+});
+
+test("awaiting screens tell the tester where the counterparty is simulated", () => {
+  for (const awaiting of ["offer", "pickup", "hub-in", "hub-out", "remit", "return"]) {
+    const html = render({ ...createState("delivery"), shift: "active", awaiting, screen: "UI-15" });
+    assert.match(html, /أدوات التطوير/, `hint missing for ${awaiting}`);
+    assert.match(html, /محاكاة رد الخادم/, `hint missing for ${awaiting}`);
+  }
+  const idle = render({ ...createState("delivery"), shift: "active", awaiting: null, screen: "UI-01" });
+  assert.doesNotMatch(idle, /محاكاة رد الخادم/);
+});
+
+test("the native bridge does not log plugin payloads such as decoded barcodes", () => {
+  const config = JSON.parse(readFileSync(new URL("../capacitor.config.json", import.meta.url), "utf8"));
+  assert.equal(config.loggingBehavior, "none");
+});
+
+test("a COD amount that does not match stops at the mismatch screen and is not sent as a collection", async () => {
+  const { collectionReady } = await import("../www/src/reducer.js");
+  const atCod = { ...createState("delivery"), shift: "active", screen: "UI-31", codExpected: 15000 };
+  const short = reduce(atCod, { type: "cod-submit", amount: "12000" });
+  assert.equal(short.screen, "UI-32");
+  assert.equal(collectionReady(short), false);
+  assert.equal(collectionReady(reduce(atCod, { type: "cod-submit", amount: "" })), false);
+  assert.equal(collectionReady(reduce(atCod, { type: "cod-submit", amount: "15000" })), true);
+  assert.match(render(short), /data-action="open-cod"/);
+  const back = reduce(short, { type: "open-cod" });
+  assert.equal(back.screen, "UI-31");
+  assert.equal(back.codActual, 12000);
+});
+
+test("a server-confirmed delivery OTP is not asked for again after a restart or back", () => {
+  const assigned = { ...createState("delivery"), shift: "active", offer: "confirmed", taskId: "DM-TASK-3101", stage: "delivery" };
+  const task = { id: "DM-TASK-3101", version: 5, stage: "delivery", phase: "otp", parcels: [], codAmount: 15000 };
+  const onOtp = reduce({ ...assigned, screen: "UI-30" }, { type: "tasks-loaded", task });
+  assert.equal(onOtp.screen, "UI-31", "an OTP screen moves on to the amount once the server has the OTP");
+  const reopened = reduce({ ...assigned, screen: "UI-01" }, { type: "tasks-loaded", task });
+  assert.equal(reduce(reopened, { type: "open-offer" }).screen, "UI-31");
+});

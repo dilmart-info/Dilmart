@@ -10,7 +10,7 @@ function go(state, screen, extra = {}) {
 const ACTIVE_STAGE = { pickup: "UI-19", hub: "UI-23", delivery: "UI-28", return: "UI-39" };
 const PHASE_SCREEN = {
   merchant: "UI-03", partial: "UI-03", "pickup-complete": "UI-23", hub: "UI-24",
-  "hub-inbound": "UI-25", "hub-confirmed": "UI-26", arrived: "UI-29", pod: "UI-33",
+  "hub-inbound": "UI-25", "hub-confirmed": "UI-26", arrived: "UI-29", otp: "UI-31", pod: "UI-33",
   failed: "UI-38", return: "UI-39", closed: null, "return-closed": null,
 };
 
@@ -185,7 +185,9 @@ export function reduce(state, action) {
     case "scan-code": {
       const code = String(action.code || "").trim();
       const known = state.parcels.some((item) => item.id === code);
-      if (!code || !known) return go({ ...state, scanNote: "invalid" }, "UI-21");
+      // An empty entry is an input mistake, not a parcel outside the task.
+      if (!code) return { ...state, scanNote: "empty" };
+      if (!known) return go({ ...state, scanNote: "invalid" }, "UI-21");
       const already = state.parcels.some((item) => item.id === code && item.status === "scanned") || action.stored === "duplicate";
       if (already) return go({ ...state, scanNote: "duplicate" }, "UI-21");
       if (action.hold) {
@@ -214,7 +216,7 @@ export function reduce(state, action) {
         return { ...state, syncHeadline: "تعذر تحميل المهام من خادم التطوير" };
       }
       const pickup = state.mode === "pickup";
-      return {
+      const loaded = {
         ...state,
         taskId: task.id,
         taskVersion: task.version || state.taskVersion,
@@ -229,6 +231,9 @@ export function reduce(state, action) {
         sealedCod: pickup ? null : task.codAmount ?? null,
         syncHeadline: "آخر مزامنة: مؤكدة من خادم التطوير",
       };
+      // The server already holds the OTP: never ask for it again (it would be rejected).
+      if (loaded.screen === "UI-30" && loaded.phase === "otp") return go(loaded, "UI-31");
+      return loaded;
     }
     case "sync-result": {
       const results = Array.isArray(action.results) ? action.results : [];
@@ -303,6 +308,9 @@ export function reduce(state, action) {
       if (amount !== state.codExpected) return go({ ...state, codActual: amount }, "UI-32");
       return { ...state, codActual: amount, awaiting: "delivery", error: "" };
     }
+    case "open-cod":
+      // Re-enter the amount after a mismatch; the entered amount stays visible.
+      return go({ ...state, error: "" }, "UI-31");
     case "fail-delivery":
       return go({ ...state, delivery: "failed" }, "UI-38");
     case "return-task":
@@ -438,6 +446,13 @@ function confirmServer(state) {
     return go({ ...state, awaiting: null, sync: state.sync.map((item) => ({ ...item, status: "confirmed-sim" })) }, "UI-05");
   }
   return dialog(state, "لا توجد عملية معلقة", "رد الخادم التجريبي لا يغيّر هذه الشاشة.");
+}
+
+// A collection may be sent to the development server only after a valid amount that
+// matches the expected amount. A mismatch stays on its screen and is never finalized.
+export function collectionReady(state) {
+  return state.screen === "UI-31" && state.awaiting === "delivery" && !state.error
+    && state.codActual != null && state.codActual === state.codExpected;
 }
 
 export function activeHome(state) {

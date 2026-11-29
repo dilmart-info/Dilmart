@@ -260,8 +260,12 @@ export function createDevApi(options = {}) {
     const row = ledger(session.actor);
     const amount = Number.isInteger(body.amount) ? body.amount : 0;
     if (body.action === "collect") {
-      row.expected = amount;
+      // The expected amount is the assigned task's, never the client's.
+      const task = state.tasks.filter((item) => item.assignee === session.actor).pop();
+      if (!task || task.codAmount == null) return reject(422, "no-task");
+      row.expected = task.codAmount;
       row.collected = amount;
+      row.discrepancy = task.codAmount - amount;
       row.evidence = "pending";
       row.earnings += 1500;
     } else if (body.action === "evidence") row.evidence = "pending";

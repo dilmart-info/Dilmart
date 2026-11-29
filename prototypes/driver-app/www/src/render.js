@@ -76,8 +76,13 @@ const TAB_ICON = {
   profile: icon('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'),
 };
 
-function devSlot() {
-  return "";
+// Decisions whose counterparty (dispatch, merchant, hub, fund) is simulated in this
+// development build. Testers are told where to answer for the counterparty.
+const SIMULATED_COUNTERPARTY = new Set(["offer", "pickup", "hub-in", "hub-out", "remit", "return"]);
+
+function devSlot(state) {
+  if (!SIMULATED_COUNTERPARTY.has(state.awaiting)) return "";
+  return `<p class="muted dev-hint">نسخة التطوير: رد الطرف الآخر يُحاكى من أدوات التطوير ← محاكاة رد الخادم.</p>`;
 }
 
 function page(state, title, lede, body) {
@@ -209,7 +214,8 @@ const views = {
   scanner(state) {
     const note = state.scanNote === "server" ? banner("success", "ممسوح", "أكد خادم التطوير الرمز", "الحيازة لا تنتقل قبل تأكيد الطرفين.")
       : state.scanNote === "ok" ? banner("success", "ممسوح", "سُجل الرمز داخل المعاينة", "هذا المسار المحلي لا يؤكد خادماً.")
-      : state.scanNote === "pending" ? banner("warning", "بانتظار", "الرمز محفوظ بانتظار الخادم", "لم يُعتمد المسح قبل رد خادم التطوير.") : "";
+      : state.scanNote === "pending" ? banner("warning", "بانتظار", "الرمز محفوظ بانتظار الخادم", "لم يُعتمد المسح قبل رد خادم التطوير.")
+      : state.scanNote === "empty" ? banner("warning", "فارغ", "أدخل رمز الطرد", "لم يُرسل شيء لأن خانة الرمز فارغة.") : "";
     const codes = state.parcels.map((item) => `<bdi>${esc(item.id)}</bdi>`).join(" · ");
     return page(state, "مسح رمز الطرد", "رموز تجريبية فقط", `
       ${note}
@@ -289,7 +295,7 @@ const views = {
   "cod-diff"(state) {
     return page(state, "فرق في مبلغ التحصيل", "يُحفظ المبلغ الفعلي كما أُدخل", `
       ${banner("warning", "فرق", "المبلغ لا يطابق المتوقع", "لا يُحصّل المبلغ مرة ثانية من هذه الشاشة.")}
-      <section class="card"><p>المستلم ${shownMoney(state.codActual != null, state.codActual)} والمتوقع ${shownMoney(state.codExpected != null, state.codExpected)}.</p></section>`);
+      <section class="card"><p>المستلم ${shownMoney(state.codActual != null, state.codActual)} والمتوقع ${shownMoney(state.codExpected != null, state.codExpected)}.</p><p class="muted">لم يُرسل التحصيل ولم يُغلق التسليم.</p>${button("تعديل المبلغ", "open-cod")}${button("تعذر التسليم", "fail-delivery", "secondary")}</section>`);
   },
   delivered(state) {
     return page(state, "تم التسليم", "نتيجة تجريبية غير معتمدة محاسبياً", `

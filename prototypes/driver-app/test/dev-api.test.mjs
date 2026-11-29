@@ -196,9 +196,16 @@ test("delivery, hybrid, and finance stay inside the simulation", async () => {
     assert.equal(simulated.json.outcome, "simulated");
     assert.equal(simulated.json.task.phase, "sim-closed");
     assert.notEqual(simulated.json.task.status, "delivered");
+    const short = await call(port, "POST", "/dev/driver/sim", {
+      token: delivery, key: "collect-short", body: { action: "collect", amount: 12000 },
+    });
+    assert.equal(short.json.ledger.expected, 15000, "the expected amount comes from the task, not the client");
+    assert.equal(short.json.ledger.collected, 12000);
+    assert.equal(short.json.ledger.discrepancy, 3000);
     const collected = await call(port, "POST", "/dev/driver/sim", {
       token: delivery, key: "collect", body: { action: "collect", amount: 15000 },
     });
+    assert.equal(collected.json.ledger.discrepancy, 0);
     assert.equal(collected.json.outcome, "simulated");
     assert.equal(collected.json.ledger.collected, 15000);
     assert.equal(collected.json.ledger.evidence, "pending");

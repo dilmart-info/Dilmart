@@ -2,6 +2,7 @@
   "appId": "com.dilmart.driver.dev",
   "appName": "DilMart Driver Dev",
   "webDir": "www",
+  "loggingBehavior": "none",
   "server": {
     "androidScheme": "https"
   },

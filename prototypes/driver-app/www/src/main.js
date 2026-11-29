@@ -1,6 +1,6 @@
 import { devDispatch, devOffer, devOffers, devSession, devShift, devSim, devSync, devTasks, devTransition, shiftEndKey } from "./dev-api.js";
 import { createState } from "./fixtures.js";
-import { reduce } from "./reducer.js";
+import { collectionReady, reduce } from "./reducer.js";
 import { render } from "./render.js";
 import {
   clearStore,
@@ -417,10 +417,14 @@ app.addEventListener("submit", (event) => {
     // Validate locally first (records the actual amount, shows a mismatch), then
     // on device send the simulated collection and, only after it, the proof.
     apply({ type: "cod-submit", amount: String(data.get("amount") || "") });
-    if (onDevice() && !state.error) submitCollection(state.codActual).catch(() => {});
+    if (onDevice() && collectionReady(state)) submitCollection(state.codActual).catch(() => {});
   }
   if (event.target.id === "manual-barcode") {
     const code = String(data.get("barcode") || "").trim();
+    if (!code) {
+      apply({ type: "scan-code", code });
+      return;
+    }
     recordBarcode(code, state.taskId).then((row) => {
       if (onDevice()) {
         publishScan(code, row && row.result).catch(() => {});
