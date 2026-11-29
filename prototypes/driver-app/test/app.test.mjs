@@ -43,6 +43,21 @@ test("catalog lists 54 reference frames", () => {
   assert.equal(FRAME_IDS.at(-1), "UI-54");
 });
 
+test("unknown money and distances stay unlabeled as measurements", () => {
+  const pickup = render({ ...createState("pickup"), screen: "UI-01", shift: "active" });
+  const delivery = render({ ...createState("delivery"), screen: "UI-01", shift: "active", financeKnown: false, held: 125000 });
+  const cash = render({ ...createState("delivery"), screen: "UI-34", shift: "active", financeKnown: false, held: 125000 });
+  for (const html of [pickup, delivery, cash]) {
+    assert.equal(html.includes("12 / 18"), false);
+    assert.equal(html.includes("2.4"), false);
+    assert.equal(html.includes("125,000"), false);
+    assert.equal(html.includes("09:41"), false);
+  }
+  assert.match(delivery, /غير متاح/);
+  assert.match(render({ ...createState("pickup"), screen: "UI-13", location: "override", device: "approved" }), /ليست قراءة جهاز/);
+  assert.match(render({ ...createState("pickup"), screen: "UI-13", location: "allowed", position: { lat: 33.3, lng: 44.4 }, device: "approved" }), /قراءة جهاز/);
+});
+
 test("pickup scenario hides customer and cash-on-delivery", () => {
   const state = createState("pickup");
   assert.equal(state.customer, null);
@@ -98,6 +113,8 @@ test("hybrid flow reaches every reference frame", () => {
     { type: "server-confirm" },
     { type: "cash" },
     { type: "remit" },
+    { type: "finance-simulated", collected: 1, earnings: 0, remittance: "pending" },
+    { type: "close-dialog" },
     { type: "remit-submit" },
     { type: "server-confirm" },
     { type: "earnings" },

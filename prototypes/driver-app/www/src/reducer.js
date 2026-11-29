@@ -74,11 +74,11 @@ export function reduce(state, action) {
     case "device-continue":
       return state.device === "approved" ? go(state, "UI-10") : state;
     case "permissions-allow":
-      return go({ ...state, location: "allowed", camera: "allowed" }, "UI-12");
+      return go({ ...state, location: state.location === "allowed" ? "allowed" : "override", camera: "allowed" }, "UI-12");
     case "location-deny":
       return go({ ...state, location: "denied" }, "UI-11");
     case "location-allow":
-      return go({ ...state, location: "allowed" }, state.screen === "UI-11" ? "UI-12" : state.screen);
+      return go({ ...state, location: "override" }, state.screen === "UI-11" ? "UI-12" : state.screen);
     case "gps-stale":
       return go({ ...state, location: "stale" }, "UI-52");
     case "help":
@@ -96,13 +96,35 @@ export function reduce(state, action) {
       if (state.location === "denied") return go(state, "UI-11");
       if (state.location === "stale") return go(state, "UI-52");
       return go(state, "UI-13");
-    case "confirm-shift":
-      if (state.location !== "allowed" || state.device !== "approved") return state;
+    case "confirm-shift": {
+      const located = state.location === "allowed" || state.location === "override";
+      if (!located || state.device !== "approved") return state;
+      const override = state.location === "override";
       return go({ ...state, shift: "active", shiftVersion: action.shiftVersion || state.shiftVersion }, state.theme === "dark" ? "UI-54" : "UI-01", {
-        dialog: action.server
-          ? { title: "بدأت الوردية", text: "أكد خادم التطوير المحلي بدء الوردية. لا يوجد خادم إنتاج." }
-          : { title: "بدء الوردية داخل المعاينة", text: "تم تسجيل الحالة محلياً فقط. لا يوجد تتبع على خادم." },
+        dialog: {
+          title: "بدأت الوردية",
+          text: override
+            ? "بدأت الوردية بتجاوز موقع للتطوير. هذه ليست قراءة جهاز."
+            : action.server
+              ? "أكد خادم التطوير بدء الوردية بعد قراءة موقع الجهاز."
+              : "تم تسجيل الحالة محلياً فقط. لا يوجد تتبع على خادم.",
+        },
       });
+    }
+    case "finance-simulated":
+      if (state.mode === "pickup") return dialog(state, "عزل الدور", "دور الجمع لا يعرض عهدة تحصيل.");
+      return {
+        ...state,
+        financeKnown: Number.isInteger(action.collected),
+        held: Number.isInteger(action.collected) ? action.collected : null,
+        earnings: Number.isInteger(action.earnings) ? action.earnings : null,
+        pendingRemit: action.remittance === "pending" && Number.isInteger(action.collected) ? action.collected : null,
+        receipt: action.receipt || state.receipt,
+        dialog: { title: "تحصيل تجريبي", text: "المبالغ محاكاة على خادم التطوير وليست تسوية مالية." },
+      };
+    case "close-task":
+      if (!action.server) return dialog(state, "بانتظار الخادم", "إغلاق المهمة ينتظر تأكيد خادم التطوير.");
+      return go({ ...state, stage: "done" }, home(state));
     case "open-offer":
       if (state.offline) return dialog(state, "العرض يحتاج اتصالاً", "قبول العرض غير متاح أثناء مؤشر انقطاع المعاينة.");
       return go(state, "UI-02");
@@ -356,18 +378,11 @@ function confirmServer(state) {
       codExpected: state.codExpected ?? state.sealedCod,
     }, "UI-28");
   }
-  if (screen === "UI-31" || screen === "UI-32") {
-    const actual = state.codActual ?? state.codExpected ?? 0;
-    return go({
-      ...state,
-      awaiting: null,
-      delivery: "confirmed-sim",
-      held: state.held + actual,
-      codActual: actual,
-    }, "UI-33");
+    if (screen === "UI-31" || screen === "UI-32") {
+    return go({ ...state, awaiting: null, delivery: "confirmed-sim" }, "UI-33");
   }
   if (screen === "UI-35") {
-    return go({ ...state, awaiting: null, held: 0, pendingRemit: 0, receipt: "DM-RCP-1007" }, "UI-36");
+    return go({ ...state, awaiting: null }, "UI-36");
   }
   if (screen === "UI-40") {
     return go({ ...state, awaiting: null, returnTask: state.returnTask ? { ...state.returnTask, status: "handed-sim" } : null }, "UI-01");

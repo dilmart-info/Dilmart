@@ -94,6 +94,20 @@ Still rejected on this service: real `remit`, `cod`, `custody`, and `delivered` 
 
 This authorization does not close G0, ED-01, D09, or UX-09. It does not authorize production Driver implementation, production authentication, production API integration, hosted database access, remote provisioning, migrations, store publishing, or deployment. H1–H8 and V2-01 remain unauthorized.
 
+## DRIVER-05 development application completion exception — 2026-11-29
+
+The owner authorized one further isolated increment of `com.dilmart.driver.dev` on `prototype/driver-ui-01-foundation`: make the existing synthetic application coherent for owner testing. This does not create a second product and does not replace `dilmart-driver-dev-api/1` with a production API.
+
+Allowed:
+
+- Derive visible task, parcel, sync, and simulation figures from the development server or local state. Unavailable values stay unknown. Pickup actors still do not see a cash metric. Unknown custody is not displayed as zero.
+- Connect the remaining driver actions in the existing development flow to that same loopback API. Real `remit`, `cod`, `custody`, and `delivered` stay rejected. Financial testing stays on the simulation ledger.
+- A development location override is labeled as an override. It is not stored or displayed as a device GPS fix. No background location.
+- Remove the artificial in-app clock. Do not replace the launcher icon unless an approved Driver asset already exists.
+- Debug versionName `1.4` and versionCode `5` for the same application id.
+
+This authorization does not close G0, ED-01, D09, or UX-09. It does not authorize production Driver implementation, production authentication, production API integration, hosted database access, remote provisioning, migrations, store publishing, or deployment. H1–H8 and V2-01 remain unauthorized.
+
 ---
 
 ## Preceding Governance / Merged Phases

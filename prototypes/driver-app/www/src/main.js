@@ -1,11 +1,12 @@
 import { devDispatch, devOffer, devOffers, devSession, devShift, devSim, devSync, devTasks, devTransition } from "./dev-api.js";
-import { ACTOR, createState } from "./fixtures.js";
+import { createState } from "./fixtures.js";
 import { reduce } from "./reducer.js";
 import { render } from "./render.js";
 import {
   clearStore,
   currentFix,
   enqueueLocal,
+  listenForBack,
   listenForNotice,
   onDevice,
   openDeviceSettings,
@@ -210,6 +211,7 @@ const TRANSITION_ACTION = {
   partial: "partial",
   handover: "handover",
   "pickup-complete": "handover",
+  "close-task": "close-task",
   "hub-arrive": "hub-arrive",
   "hub-inbound": "hub-scan",
   "customer-arrive": "customer-arrive",
@@ -334,9 +336,11 @@ async function collectSimulation() {
   if (result.payload && result.payload.outcome === "simulated") {
     const ledger = result.payload.ledger || {};
     apply({
-      type: "api-notice",
-      title: "تحصيل تجريبي",
-      text: `المبلغ المتوقع ${ledger.expected || 0}. الحيازة محاكاة وليست تسوية مالية.`,
+      type: "finance-simulated",
+      collected: ledger.collected,
+      earnings: ledger.earnings,
+      remittance: ledger.remittance,
+      receipt: ledger.receipt,
     });
     return;
   }
@@ -363,7 +367,21 @@ app.addEventListener("submit", (event) => {
     if (onDevice()) runTransition("otp", { code }).catch(() => {});
     else apply({ type: "otp-submit", code });
   }
-  if (event.target.id === "cod") apply({ type: "cod-submit", amount: String(data.get("amount") || "") });
+  if (event.target.id === "cod") {
+    const amount = String(data.get("amount") || "");
+    if (onDevice()) {
+      const parsed = Number(String(amount).replace(/[^\d]/g, ""));
+      devSim(sessionToken, { action: "collect", amount: Number.isInteger(parsed) ? parsed : 0 }, `sim-collect-${state.taskVersion || 0}`).then((result) => {
+        if (result.payload && result.payload.outcome === "simulated") {
+          const ledger = result.payload.ledger || {};
+          apply({ type: "finance-simulated", collected: ledger.collected, earnings: ledger.earnings, remittance: ledger.remittance, receipt: ledger.receipt });
+        } else apply({ type: "api-notice", title: "رفض الخادم", text: "لم تُقبل المحاكاة المالية." });
+      }).catch(() => {});
+      runTransition("pod").catch(() => {});
+      return;
+    }
+    apply({ type: "cod-submit", amount });
+  }
   if (event.target.id === "manual-barcode") {
     const code = String(data.get("barcode") || "").trim();
     recordBarcode(code).then((row) => {
@@ -434,7 +452,7 @@ app.addEventListener("click", (event) => {
         return;
       }
       if (fix.status !== "ok") {
-        if (state.location === "allowed" && action === "start-readiness") {
+        if (state.location === "override" && action === "start-readiness") {
           apply({ type: "start-readiness" });
           return;
         }
@@ -512,6 +530,10 @@ app.addEventListener("click", (event) => {
     runTransition("damaged", { parcelId: parcel ? parcel.id : "" }).catch(() => {});
     return;
   }
+  if (action === "close-task" && onDevice()) {
+    runTransition("close-task").catch(() => {});
+    return;
+  }
   if (action === "review-open" && onDevice()) {
     closeShift().catch(() => {});
     return;
@@ -572,7 +594,7 @@ async function boot() {
     try {
       const saved = await readStore();
       if (saved) state = reduce(state, { type: "restore", state: saved });
-      await rememberActor(ACTOR);
+      await rememberActor(state.actor);
       sessionToken = await readSecret(TOKEN_KEY);
       persist = true;
       if (sessionToken && !state.offline && allowedOps().length) await flushPending();
@@ -587,6 +609,13 @@ async function boot() {
     listenForNotice(() => {
       if (state.shift === "active") apply({ type: "open-offer" });
     });
+    listenForBack(() => {
+      if (state.dialog) {
+        apply({ type: "close-dialog" });
+        return;
+      }
+      if (state.history.length > 0) apply({ type: "back" });
+    }).catch(() => {});
   }
   history.replaceState({ screen: state.screen }, "", `#${state.screen}`);
   paint();

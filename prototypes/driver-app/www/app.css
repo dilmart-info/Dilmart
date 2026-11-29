@@ -97,7 +97,9 @@ input:focus-visible, button:focus-visible { outline: 3px solid var(--primary); o
 .mark { min-width: 48px; min-height: 24px; border: 1px solid currentColor; border-radius: 999px; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
 .nav { margin-top: auto; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; background: var(--surface); border-radius: 16px; padding: 8px; }
 [data-theme="dark"] .nav { background: transparent; }
-.nav button { min-height: 48px; border: 0; background: transparent; color: var(--muted); border-radius: 12px; }
+h1, h2, p, .rows li { overflow-wrap: break-word; }
+.rows li > * { min-width: 0; }
+.nav button { min-height: 48px; border: 0; background: transparent; color: var(--muted); border-radius: 12px; font-size: 13px; }
 .nav button[aria-current="page"] { color: var(--primary); font-weight: 700; }
 .rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .rows li { display: flex; justify-content: space-between; gap: 12px; min-height: 48px; align-items: center; }

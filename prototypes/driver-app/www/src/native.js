@@ -63,6 +63,8 @@ export function snapshot(state) {
     taskVersion: state.taskVersion || 1,
     shiftVersion: state.shiftVersion || 0,
     syncHeadline: state.syncHeadline || "",
+    actor: state.actor || "",
+    financeKnown: state.financeKnown === true,
   };
 }
 
@@ -183,6 +185,12 @@ export async function watchNetwork(onChange) {
   const status = await network.getStatus();
   onChange(Boolean(status.connected));
   await network.addListener("networkStatusChange", (next) => onChange(Boolean(next.connected)));
+}
+
+export async function listenForBack(onBack) {
+  const app = plugin("App");
+  if (!app || typeof app.addListener !== "function") return;
+  await app.addListener("backButton", () => onBack());
 }
 
 export async function postTaskNotice() {

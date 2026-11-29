@@ -176,6 +176,8 @@ export function createState(scenarioId = "pickup") {
     clock: "09:41",
     position: null,
     scanNote: "",
+    actor: source.mode === "delivery" ? "DM-DRV-022" : source.mode === "hybrid" ? "DM-DRV-023" : "DM-DRV-021",
+    financeKnown: false,
     offerId: (OFFER_IDS[source.mode] || OFFER_IDS.pickup)[0],
     offerVersion: 1,
     taskId: (OFFER_IDS[source.mode] || OFFER_IDS.pickup)[1],

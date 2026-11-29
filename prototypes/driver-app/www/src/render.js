@@ -1,5 +1,5 @@
 import { CATALOG } from "./catalog.js";
-import { ACTOR, showsCustomer } from "./fixtures.js";
+import { showsCustomer } from "./fixtures.js";
 
 const IDENTITY = new Set(["UI-07", "UI-08", "UI-09", "UI-10", "UI-11", "DEV"]);
 const STATUS = { expected: "متوقع", scanned: "ممسوح في المعاينة", missing: "غير جاهز", damaged: "تالف" };
@@ -11,6 +11,24 @@ function esc(value) {
 function iqd(value) {
   if (value == null) return "—";
   return `<bdi>${Number(value).toLocaleString("en-US")}</bdi> د.ع`;
+}
+
+function shownMoney(known, value) {
+  if (!known || value == null) return "غير متاح";
+  return iqd(value);
+}
+
+function parcelLine(state) {
+  if (!state.taskId) return "لا مهمة معينة من خادم التطوير";
+  const count = state.parcels.length;
+  if (!count) return "لا طرود في المهمة";
+  return state.mode === "delivery" ? `${count} شحنة في المهمة المعينة` : `${count} طرود في المهمة المعينة`;
+}
+
+function parcelProgress(state) {
+  if (!state.taskId || !state.parcels.length) return "لا مهمة معينة";
+  const done = state.parcels.filter((item) => item.status !== "expected").length;
+  return `${done} / ${state.parcels.length}`;
 }
 
 function banner(kind, mark, title, text) {
@@ -43,7 +61,7 @@ function page(state, title, lede, body) {
   const offline = state.offline ? banner("warning", "دون اتصال", "مؤشر المعاينة", "لا تُرسل العمليات إلى خادم.") : "";
   const error = state.error ? banner("danger", "تنبيه", "تعذر الإجراء", state.error) : "";
   const dialog = state.dialog ? `<div class="dialog-backdrop"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><h2 id="dialog-title">${esc(state.dialog.title)}</h2><p>${esc(state.dialog.text)}</p>${button("حسناً، هذه معاينة", "close-dialog")}</div></div>` : "";
-  return `<div class="stack">${offline}<p class="clock"><bdi>${esc(state.clock)}</bdi> · DilMart Driver</p><p class="badge">نسخة تطوير تجريبية</p><h1>${title}</h1>${lede ? `<p class="lede">${lede}</p>` : ""}${error}${body}${devSlot(state)}${nav(state)}</div>${dialog}`;
+  return `<div class="stack">${offline}<p class="badge">نسخة تطوير تجريبية</p><h1>${title}</h1>${lede ? `<p class="lede">${lede}</p>` : ""}${error}${body}${devSlot(state)}${nav(state)}</div>${dialog}`;
 }
 
 function modeLine(state) {
@@ -55,21 +73,18 @@ function modeLine(state) {
 const views = {
   home(state) {
     const dark = state.screen === "UI-54";
-    const figure = dark ? "8 / 12" : "12 / 18";
-    const left = state.syncHeadline || (dark ? "4 مهام متبقية" : "6 مهام متبقية • آخر مزامنة الآن");
-    const specimen = !dark && state.mode !== "pickup" && state.held === 0 && state.delivery !== "confirmed-sim" && !state.receipt;
-    const held = dark ? 0 : specimen ? 125000 : state.held;
+    const left = state.syncHeadline || "لا مزامنة من خادم التطوير";
     const money = state.mode === "pickup"
       ? `<section class="card"><p class="eyebrow">دور الجمع</p><p>هذا الدور لا يعرض عهدة تحصيل.</p>${button("مراجعة إنهاء الوردية", "end-shift", "secondary")}</section>`
-      : `<section class="card"><p class="eyebrow">العهدة النقدية المؤكدة داخل المعاينة</p><p class="figure">${iqd(held)}</p><p class="lede">أرباح اليوم المؤكدة: ${iqd(state.earnings)}</p>${button("مراجعة إنهاء الوردية", "end-shift", "secondary")}</section>`;
+      : `<section class="card"><p class="eyebrow">محاكاة العهدة</p><p class="figure">${shownMoney(state.financeKnown, state.held)}</p><p class="lede">الأرباح المحاكاة: ${shownMoney(state.financeKnown, state.earnings)}</p>${button("مراجعة إنهاء الوردية", "end-shift", "secondary")}</section>`;
     return page(state, dark ? "<bdi>DilMart Driver</bdi>" : "صباح الخير، مندوب DilMart", dark ? `وردية ${modeLine(state)} نشطة` : "متصل • وردية نشطة", `
-      <section class="metric"><p class="eyebrow">مهام اليوم</p><p class="figure"><bdi>${figure}</bdi></p><p class="muted">${left}</p></section>
-      <section class="card"><p class="lede">المهمة التالية</p><h2>${state.mode === "delivery" ? "تسليم شحنة واحدة" : "استلام 3 طرود"}</h2><p>${esc(state.merchant)} • <bdi>2.4 كم</bdi></p><p class="muted">جاهزة للاستلام • موعد الوصول <bdi>8 دقائق</bdi></p>${button(dark ? "عرض المهمة التالية" : "عرض المهمة", "open-offer")}</section>
+      <section class="metric"><p class="eyebrow">طرود المهمة</p><p class="figure"><bdi>${parcelProgress(state)}</bdi></p><p class="muted">${esc(left)}</p></section>
+      <section class="card"><p class="lede">المهمة التالية</p><h2>${parcelLine(state)}</h2><p>${state.taskId ? esc(state.merchant) : "بانتظار التعيين"}</p><p class="muted">المسافة والوقت المتوقعان غير متاحين</p>${button(dark ? "عرض المهمة التالية" : "عرض المهمة", "open-offer")}</section>
       ${money}`);
   },
   offer(state) {
-    return page(state, "عرض مهمة جديدة", `<bdi>00:32</bdi> • ${modeLine(state)}`, `
-      <section class="card"><h2>${esc(state.merchant)}</h2><p class="lede">${state.mode === "delivery" ? "شحنة جاهزة للتسليم" : "3 طرود جاهزة للاستلام"}</p><p><bdi>2.4 كم</bdi> • <bdi>8 دقائق</bdi> تقديرية</p><p>الأجر المتوقع: ${iqd(1500)}</p><p class="muted">لا يتم التعيين قبل تأكيد الخادم</p><p class="muted"><bdi>${esc(state.offerId || "بانتظار التعيين")}</bdi></p></section>
+    return page(state, "عرض مهمة جديدة", modeLine(state), `
+      <section class="card"><h2>${esc(state.merchant)}</h2><p class="lede">${parcelLine(state)}</p><p class="muted">المسافة والأجر غير متاحين من خادم التطوير</p><p class="muted">لا يتم التعيين قبل تأكيد الخادم</p><p class="muted"><bdi>${esc(state.offerId || "بانتظار التعيين")}</bdi></p></section>
       ${button("قبول المهمة", "accept-offer")}
       ${button("رفض العرض", "decline-offer", "secondary")}`);
   },
@@ -101,7 +116,7 @@ const views = {
         <h2>أدخل رمز التحقق</h2>
         <p>تم إرسال الرمز إلى رقمك المسجل داخل المعاينة</p>
         <label>رمز من 6 أرقام<input name="otp" inputmode="numeric" autocomplete="one-time-code" placeholder="- - - - - -"></label>
-        <p class="muted">إعادة الإرسال بعد <bdi>00:28</bdi></p>
+        <p class="muted">إعادة الإرسال غير متاحة في نسخة التطوير</p>
         <button class="primary" type="submit">تحقق</button>
       </form>`);
   },
@@ -112,7 +127,7 @@ const views = {
     return page(state, "تسجيل الجهاز", "تأمين الوصول إلى حساب المندوب", `
       ${status}
       <section class="card"><h2>الجهاز</h2><p><bdi>Android</bdi> • جهاز تطوير</p></section>
-      <section class="card"><h2>الحساب</h2><p>مندوب ${modeLine(state)}</p><p class="muted"><bdi>${ACTOR}</bdi></p></section>
+      <section class="card"><h2>الحساب</h2><p>مندوب ${modeLine(state)}</p><p class="muted"><bdi>${esc(state.actor)}</bdi></p></section>
       ${button(state.device === "approved" ? "متابعة إلى الصلاحيات" : "إرسال طلب تسجيل الجهاز", "device-request")}
       ${button("أدوات التطوير", "dev", "secondary")}
       <p class="muted">لا تبدأ الوردية قبل اعتماد الجهاز.</p>`);
@@ -134,15 +149,17 @@ const views = {
   },
   off(state) {
     return page(state, "أنت خارج الدوام", "التتبع متوقف", `
-      <section class="card"><h2>جاهز لوردية جديدة؟</h2><p>الدور المعتمد: ${modeLine(state)}</p><p class="muted">المركبة: دراجة نارية</p>${button("بدء الوردية", "start-readiness")}</section>
-      <section class="card"><p class="eyebrow">آخر وردية</p><p class="figure"><bdi>12</bdi></p><p>مهمة مكتملة في البيانات التجريبية</p></section>`);
+      <section class="card"><h2>جاهز لوردية جديدة؟</h2><p>الدور المعتمد: ${modeLine(state)}</p><p class="muted">المركبة غير مسجلة لدى خادم التطوير</p>${button("بدء الوردية", "start-readiness")}</section>
+      <section class="card"><p class="eyebrow">آخر وردية</p><p>لا إحصاء وردية من خادم التطوير</p></section>`);
   },
   ready(state) {
-    const blocked = state.location !== "allowed" || state.device !== "approved";
+    const located = state.location === "allowed" || state.location === "override";
+    const blocked = !located || state.device !== "approved";
+    const locationLabel = state.location === "allowed" ? "قراءة جهاز" : state.location === "override" ? "تجاوز تطوير، ليست قراءة جهاز" : "غير متاح";
     return page(state, "بدء الوردية", "التحقق من الجاهزية", `
       <section class="card"><h2>الجهاز</h2><p>${state.device === "approved" ? "معتمد في المعاينة" : "غير معتمد"}</p></section>
-      <section class="card"><h2>الموقع</h2><p>${state.location === "allowed" ? "متاح" : "غير متاح"}</p></section>
-      <section class="card"><h2>المركبة</h2><p>دراجة نارية • معتمدة</p></section>
+      <section class="card"><h2>الموقع</h2><p>${locationLabel}</p></section>
+      <section class="card"><h2>المركبة</h2><p>غير مسجلة لدى خادم التطوير</p></section>
       <section class="card"><h2>الاتصال</h2><p>${state.offline ? "غير متصل" : "مؤشر متصل داخل المعاينة"}</p></section>
       <button class="primary" type="button" data-action="confirm-shift" ${blocked ? "disabled" : ""}>تأكيد بدء الوردية</button>`);
   },
@@ -150,12 +167,12 @@ const views = {
     return page(state, "إنهاء الوردية", "مراجعة قبل الإنهاء", `
       ${banner("warning", "معلّق", "عمليات معلقة", "الأدلة محفوظة في هذه المعاينة فقط.")}
       <section class="card"><h2>الطرود بحوزتك</h2>${parcels(state)}</section>
-      <section class="card"><h2>العهدة النقدية</h2><p>${iqd(state.held)}</p></section>
+      <section class="card"><h2>العهدة</h2><p>${state.mode === "pickup" ? "دور الجمع لا يعرض عهدة تحصيل." : shownMoney(state.financeKnown, state.held)}</p></section>
       ${button("مراجعة المهام المفتوحة", "review-open")}`);
   },
   route(state) {
     return page(state, "مسار جمع الطرود", "المحطة التالية مصرح بها داخل المعاينة", `
-      <section class="card"><h2>${esc(state.merchant)}</h2><p>${esc(state.area)}</p><p class="muted"><bdi>2.4 كم</bdi></p>${button("الملاحة إلى المحطة", "navigate")}${button("وصلت إلى التاجر", "arrive-merchant", "secondary")}</section>`);
+      <section class="card"><h2>${esc(state.merchant)}</h2><p>${esc(state.area)}</p><p class="muted">المسافة غير متاحة</p>${button("الملاحة إلى المحطة", "navigate")}${button("وصلت إلى التاجر", "arrive-merchant", "secondary")}</section>`);
   },
   arrival(state) {
     return page(state, "وصلت إلى التاجر", esc(state.merchant), `
@@ -198,7 +215,7 @@ const views = {
       <section class="card">${parcels(state)}</section>`);
   },
   "hub-arrival"(state) {
-    return page(state, "الوصول إلى المركز", "مركز توزيع تجريبي — بغداد", `
+    return page(state, "الوصول إلى المركز", "اسم المركز غير وارد من خادم التطوير", `
       <section class="card"><p>الطرود الواردة ما زالت بحوزة المعاينة حتى إقرار المركز.</p>${parcels(state)}${button("بدء تسليم المركز", "hub-scan")}</section>`);
   },
   "hub-scan"(state) {
@@ -208,12 +225,12 @@ const views = {
   "hub-confirm"(state) {
     return page(state, "تأكيد التسليم للمركز", "بانتظار إقرار المركز", `
       ${banner("warning", "بانتظار", "لم يُغلق الاستلام", "لا يبدأ التوزيع تلقائياً.")}
-      <section class="card">${parcels(state)}</section>`);
+      <section class="card">${parcels(state)}${button("إغلاق المهمة التجريبية", "close-task", "secondary")}</section>`);
   },
   outbound(state) {
     const hidden = state.mode === "pickup";
     return page(state, "استلام الشحنات للتوزيع", hidden ? "غير متاح لدور الجمع" : "بيان صادر تجريبي", hidden
-      ? `<section class="card"><p>مندوب الجمع لا يستلم شحنات توزيع ولا يرى مبلغ التحصيل.</p></section>`
+      ? `<section class="card"><p>مندوب الجمع لا يستلم شحنات توزيع ولا يرى مبلغ التحصيل.</p>${button("إغلاق المهمة التجريبية", "close-task", "secondary")}</section>`
       : `<section class="card"><p>المبلغ المتوقع يظهر كبيان فقط: ${iqd(state.sealedCod ?? state.codExpected)}</p>${button("مراجعة الاستلام", "outbound-review")}</section>`);
   },
   "outbound-review"(state) {
@@ -253,34 +270,37 @@ const views = {
   delivered(state) {
     return page(state, "تم التسليم", "نتيجة تجريبية غير معتمدة محاسبياً", `
       ${banner("success", "محاكاة", "أُغلق التسليم داخل المعاينة", "هذا ليس إيصالاً من خادم إنتاج.")}
-      <section class="card"><p>العهدة الظاهرة الآن: ${iqd(state.held)}</p>${button("عرض العهدة", "cash")}</section>`);
+      <section class="card"><p>العهدة المحاكاة: ${shownMoney(state.financeKnown, state.held)}</p>${button("عرض العهدة", "cash")}</section>`);
   },
   cash(state) {
-    return page(state, "العهدة والأرباح", "العهدة منفصلة عن الأرباح", `
-      <section class="metric"><p class="eyebrow">عهدة نقدية داخل المعاينة</p><p class="figure">${iqd(state.held)}</p></section>
-      <section class="card"><p>أرباح مؤكدة تجريبياً: ${iqd(state.earnings)}</p><p class="muted">${state.mode === "pickup" ? "دور الجمع لا يعرض تحصيل زبون." : "مبلغ التحصيل المتوقع ليس رصيداً مؤكداً."}</p>${button("تسليم العهدة", "remit")}${button("سجل العهدة", "ledger", "secondary")}${button("أرباحي", "earnings", "secondary")}</section>`);
+    if (state.mode === "pickup") {
+      return page(state, "العهدة والأرباح", "غير متاحة لهذا الدور", `<section class="card"><p>دور الجمع لا يعرض عهدة تحصيل.</p></section>`);
+    }
+    return page(state, "العهدة والأرباح", "محاكاة منفصلة عن أي تسوية", `
+      <section class="metric"><p class="eyebrow">عهدة محاكاة</p><p class="figure">${shownMoney(state.financeKnown, state.held)}</p></section>
+      <section class="card"><p>أرباح محاكاة: ${shownMoney(state.financeKnown, state.earnings)}</p><p class="muted">هذه الأرقام ليست رصيداً مؤكداً ولا تسوية.</p>${button("تسليم العهدة", "remit")}${button("سجل العهدة", "ledger", "secondary")}${button("أرباحي", "earnings", "secondary")}</section>`);
   },
   remit(state) {
     return page(state, "تسليم العهدة", "طلب تحويل إلى صندوق تجريبي", `
-      <section class="card"><p>المبلغ المعد للتسليم: ${iqd(state.held)}</p><p class="muted">الصندوق: صندوق تطوير بغداد</p>${button("إرسال طلب التسليم", "remit-submit")}</section>`);
+      <section class="card"><p>المبلغ المعد للتسليم: ${shownMoney(state.financeKnown, state.held)}</p><p class="muted">لا يوجد صندوق إنتاجي. الطلب الحقيقي يبقى مرفوضاً.</p>${button("إرسال طلب التسليم", "remit-submit")}</section>`);
   },
   "remit-pending"(state) {
     return page(state, "بانتظار تأكيد الصندوق", "الرصيد لم يتغير بعد", `
       ${banner("warning", "بانتظار", "الطلب معلّق", "المبلغ ما زال ضمن العهدة حتى الإقرار.")}
-      <section class="card"><p>العهدة الحالية: ${iqd(state.held)}</p><p>المعلّق: ${iqd(state.pendingRemit)}</p></section>`);
+      <section class="card"><p>العهدة الحالية: ${shownMoney(state.financeKnown, state.held)}</p><p>المعلّق: ${shownMoney(state.financeKnown, state.pendingRemit)}</p></section>`);
   },
   receipt(state) {
     return page(state, "إيصال تسليم العهدة", "إيصال تجريبي", `
       ${banner("success", "محاكاة", "صدر إيصال داخل المعاينة", "ليس مستنداً مالياً معتمداً.")}
-      <section class="card"><p>المرجع <bdi>${esc(state.receipt || "—")}</bdi></p><p>العهدة المتبقية: ${iqd(state.held)}</p></section>`);
+      <section class="card"><p>المرجع <bdi>${esc(state.receipt || "غير متاح")}</bdi></p><p>العهدة المتبقية: ${shownMoney(state.financeKnown, state.held)}</p></section>`);
   },
   earnings(state) {
     return page(state, "أرباحي", "منفصلة عن العهدة النقدية", `
-      <section class="card"><p class="figure">${iqd(state.earnings)}</p><p class="muted">لا يوجد تحويل مصرفي ولا سجل دفع إنتاجي.</p></section>`);
+      <section class="card"><p class="figure">${shownMoney(state.financeKnown, state.earnings)}</p><p class="muted">لا يوجد تحويل مصرفي ولا سجل دفع إنتاجي.</p></section>`);
   },
   ledger(state) {
     return page(state, "سجل العهدة النقدية", "مؤكد داخل المعاينة مقابل معلّق", `
-      <ul class="rows"><li>عهدة ظاهرة<span>${iqd(state.held)}</span></li><li>طلب تسليم معلّق<span>${iqd(state.pendingRemit)}</span></li><li>آخر إيصال<span><bdi>${esc(state.receipt || "—")}</bdi></span></li></ul>`);
+      <ul class="rows"><li>عهدة محاكاة<span>${shownMoney(state.financeKnown, state.held)}</span></li><li>طلب تسليم معلّق<span>${shownMoney(state.financeKnown, state.pendingRemit)}</span></li><li>آخر إيصال<span><bdi>${esc(state.receipt || "غير متاح")}</bdi></span></li></ul>`);
   },
   failed() {
     return page(arguments[0], "تعذر التسليم", "الطرود تبقى بالحيازة", `
@@ -288,7 +308,7 @@ const views = {
       ${button("فتح مهمة الإرجاع", "return-task")}`);
   },
   return(state) {
-    const task = state.returnTask || { id: "DM-R-17", merchant: state.merchant, parcel: state.parcels[0]?.id || "DM-P-1888" };
+    const task = state.returnTask || { id: "غير متاح", merchant: state.merchant || "غير متاح", parcel: state.parcels[0]?.id || "غير متاح" };
     return page(state, "مهمة إرجاع", "تكليف عكسي تجريبي", `
       <section class="card"><p>المرجع <bdi>${esc(task.id)}</bdi></p><p>${esc(task.merchant)}</p><p class="muted"><bdi>${esc(task.parcel)}</bdi></p>${button("الملاحة إلى المحطة", "navigate")}${button("تسليم المرتجع", "return-handover", "secondary")}</section>`);
   },
@@ -298,7 +318,7 @@ const views = {
       <section class="card">${parcels(state)}</section>`);
   },
   sync(state) {
-    const rows = state.sync.length ? state.sync : [{ id: "OP-204", label: "لا توجد عملية معلّقة", status: "empty" }];
+    const rows = state.sync.length ? state.sync : [{ id: "—", label: "لا عمليات معلّقة", status: "empty" }];
     return page(state, "مركز المزامنة", state.offline ? "الاتصال متوقف في المعاينة" : "الاتصال ظاهر داخل المعاينة", `
       <ul class="rows">${rows.map((item) => `<li><bdi>${esc(item.id)}</bdi> ${esc(item.label)}<span>${esc(item.status)}</span></li>`).join("")}</ul>
       ${button("التحقق من عملية معلقة", "sync-check")}`);
@@ -314,7 +334,7 @@ const views = {
   },
   profile(state) {
     return page(state, "حسابي", "بيانات المندوب المعتمد", `
-      <section class="card"><h2>مندوب <bdi>DilMart</bdi></h2><p><bdi>${ACTOR}</bdi></p><p class="lede">الدور: ${modeLine(state)}</p></section>
+      <section class="card"><h2>مندوب <bdi>DilMart</bdi></h2><p><bdi>${esc(state.actor)}</bdi></p><p class="lede">الدور: ${modeLine(state)}</p></section>
       ${button("المركبة والمستندات", "vehicle", "secondary")}
       ${button("الإشعارات", "notifications", "secondary")}
       ${button("مركز المساعدة", "support", "secondary")}
@@ -322,14 +342,14 @@ const views = {
       ${button("الإعدادات", "settings", "secondary")}`);
   },
   vehicle() {
-    return page(arguments[0], "المركبة والمستندات", "العرض لا يمنح صلاحية", `<section class="card"><p>دراجة نارية • مستندات معتمدة داخل المعاينة</p><p class="muted">أي تغيير يحتاج موافقة خارج هذه النسخة.</p></section>`);
+    return page(arguments[0], "المركبة والمستندات", "العرض لا يمنح صلاحية", `<section class="card"><p>المركبة والمستندات غير مسجلة لدى خادم التطوير.</p></section>`);
   },
   notes() {
     return page(arguments[0], "الإشعارات", "تنبيهات غير ملزمة", `<section class="card"><p>لا توجد إشعارات جهاز. افتح المهمة من الشاشة لتحديث البيانات التجريبية.</p></section>`);
   },
   support() {
     return page(arguments[0], "مركز المساعدة", "مرجع ارتباط آمن", `
-      <section class="card"><p>مرجع المعاينة <bdi>SUP-2048</bdi></p>${button("الإبلاغ عن طارئ", "safety")}</section>`);
+      <section class="card"><p>لا مرجع دعم من خادم التطوير.</p>${button("الإبلاغ عن طارئ", "safety")}</section>`);
   },
   damage() {
     return page(arguments[0], "الإبلاغ عن طرد تالف", "الدليل لا يغيّر الحيازة", `<section class="card"><p>يُحفظ وصف تجريبي: غلاف مفتوح. الطرد يبقى بالحيازة.</p></section>${button("العودة إلى الطرود", "open-pickup", "secondary")}`);
@@ -339,11 +359,16 @@ const views = {
       ${banner("danger", "طارئ", "أوقِف الحركة", "لا تُجرى مكالمة من هذه النسخة. اطلب المساعدة من خارج التطبيق إذا لزم.")}`);
   },
   history(state) {
-    return page(state, "سجل المهام", "سجل تجريبي بلا بيانات شخصية زائدة", `<ul class="rows"><li><bdi>DM-TASK-2048</bdi><span>${esc(state.merchant)}</span></li><li>وردية سابقة<span><bdi>12</bdi> مهمة</span></li></ul>`);
+    const rows = state.taskId
+      ? `<li><bdi>${esc(state.taskId)}</bdi><span>${esc(state.merchant)}</span></li>${state.parcels.map((item) => `<li><bdi>${esc(item.id)}</bdi><span>${esc(item.status)}</span></li>`).join("")}`
+      : "<li>لا سجل من خادم التطوير</li>";
+    return page(state, "سجل المهام", "ما أرسله خادم التطوير فقط", `<ul class="rows">${rows}</ul>`);
   },
   nav(state) {
     const place = showsCustomer(state) ? state.customer.area : state.area;
-    const fix = state.position ? `<p>موقع الجهاز: <bdi>${Number(state.position.lat).toFixed(5)}, ${Number(state.position.lng).toFixed(5)}</bdi></p>` : `<p class="muted">لم تُقرأ إحداثيات الجهاز بعد.</p>`;
+    const fix = state.location === "allowed" && state.position
+      ? `<p>قراءة جهاز: <bdi>${Number(state.position.lat).toFixed(5)}, ${Number(state.position.lng).toFixed(5)}</bdi></p>`
+      : `<p class="muted">${state.location === "override" ? "تجاوز تطوير، وليست قراءة جهاز." : "لا قراءة جهاز."}</p>`;
     return page(state, "الملاحة إلى المحطة", "عرض داخلي بلا خدمة خرائط", `
       <section class="card"><p>الوجهة التجريبية: ${esc(place)}</p>${fix}<p class="muted">الوقت المتوقع غير محسوم ولا تُرسل الإحداثيات.</p>${button("تحديث موقع الجهاز", "read-fix", "secondary")}${button("تعذر تحديث الموقع", "gps-stale", "secondary")}</section>`);
   },
@@ -371,7 +396,7 @@ function devScreen(state) {
     <section class="card stack">${scenarios.map((id) => `<button class="secondary" type="button" data-scenario="${id}">${esc(id)}</button>`).join("")}
     ${button("اعتماد الجهاز", "device-approve", "secondary")}
     ${button("رفض الجهاز", "device-deny", "secondary")}
-    ${button("السماح بالموقع", "location-allow", "secondary")}
+    ${button("تجاوز الموقع للتطوير", "location-allow", "secondary")}
     ${button("تبديل مؤشر الاتصال", "offline-toggle", "secondary")}
     ${button("تعيين العرض", "dispatch-assign", "secondary")}
     ${button("رفض التعيين", "dispatch-reject", "secondary")}
